@@ -4,7 +4,9 @@ import { MAP_ID } from '@/lib/mapsLoader';
 import { fakeMaps } from '@/test/fakeMaps';
 import { screenPoint } from '@/test/mercator';
 import type { Padding } from './camera';
+import { HAWAII_FRAME, insetOutlines, toInset } from './inset';
 import {
+  BASE_LAND,
   createMapLayer,
   type LayerProject,
   STATE_SPAN,
@@ -18,24 +20,28 @@ const plotted: LayerProject[] = [
   {
     id: 'sun',
     plantName: 'Sun Farm',
+    entity: ['School District'],
     projectType: 'Solar',
     location: { lat: 40, lng: -100 },
   },
   {
     id: 'cell',
     plantName: 'Cell Bank',
+    entity: ['Hospital'],
     projectType: 'BESS',
     location: { lat: 35, lng: -90 },
   },
   {
     id: 'bulb',
     title: 'Bulb Works',
+    entity: ['Courthouse'],
     technologies: ['LED Lighting'],
     location: { lat: 42, lng: -80 },
   },
   {
     id: 'isle',
     projectName: 'Isle Array',
+    entity: ['University'],
     projectType: 'Solar',
     location: { lat: 21.3, lng: -157.8 },
   },
@@ -90,6 +96,14 @@ const outlines = {
       type: 'Feature',
       properties: { name: 'Emptyland' },
       geometry: { type: 'Polygon', coordinates: [square(-75, 45, -70, 50)] },
+    },
+    {
+      type: 'Feature',
+      properties: { name: 'Hawaii' },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [square(-160.2, 18.9, -154.8, 22.2)],
+      },
     },
     {
       type: 'Feature',
@@ -245,30 +259,58 @@ describe('markers (AC-2.1, AC-2.8)', () => {
   it('plots one marker for each plotted project and none for the rest', () => {
     create();
     expect(fake.markers.map((marker) => marker.title)).toEqual([
-      'Sun Farm, Solar',
-      'Cell Bank, Battery',
-      'Bulb Works, Energy Efficiency',
-      'Isle Array, Solar',
+      'School District, Solar',
+      'Hospital, Battery',
+      'Courthouse, Energy Efficiency',
+      'University, Solar',
     ]);
     for (const marker of fake.markers) {
       expect(marker.map).toBe(fake.map());
     }
   });
 
-  it('places each marker at its project, Hawaii included', () => {
+  it("names each marker by its entity type, category, and place, never the project's name (D-56)", () => {
+    create([
+      {
+        id: 'newton',
+        plantName: 'Newton High School',
+        entity: ['School District'],
+        projectType: 'Solar',
+        city: 'Newton',
+        state: 'MA',
+        location: { lat: 42.3, lng: -71.2 },
+      },
+      {
+        id: 'plain',
+        plantName: 'Plain Plant',
+        projectType: 'Solar',
+        state: 'Iowa',
+        location: { lat: 42, lng: -93.5 },
+      },
+    ]);
+    expect(fake.markers.map((marker) => marker.title)).toEqual([
+      'School District, Solar, Newton, Massachusetts',
+      // Without an entity type, the category leads and shows once.
+      'Solar, Iowa',
+    ]);
+  });
+
+  // Hawaii's markers move into its inset, as the inset's tests show (D-55).
+  it('places each marker at its project', () => {
     create();
-    expect(fake.marker('Isle Array').position).toEqual(places.honolulu);
+    expect(fake.marker('Hospital').position).toEqual({ lat: 35, lng: -90 });
+    expect(fake.marker('Courthouse').position).toEqual({ lat: 42, lng: -80 });
   });
 
   it('colors each marker from the category definition', () => {
     create();
-    expect(fake.marker('Sun Farm').dot).toHaveStyle({
+    expect(fake.marker('School District').dot).toHaveStyle({
       backgroundColor: CATEGORY_BY_KEY.solar.color,
     });
-    expect(fake.marker('Cell Bank').dot).toHaveStyle({
+    expect(fake.marker('Hospital').dot).toHaveStyle({
       backgroundColor: CATEGORY_BY_KEY.bess.color,
     });
-    expect(fake.marker('Bulb Works').dot).toHaveStyle({
+    expect(fake.marker('Courthouse').dot).toHaveStyle({
       backgroundColor: CATEGORY_BY_KEY.energyEfficiency.color,
     });
   });
@@ -292,7 +334,7 @@ describe('markers (AC-2.1, AC-2.8)', () => {
 describe('picks and clicks (AC-2.6)', () => {
   it('reports a marker pick with the project and its category', () => {
     create();
-    fake.marker('Cell Bank').pick();
+    fake.marker('Hospital').pick();
     expect(onPickMarker).toHaveBeenCalledExactlyOnceWith({
       id: 'cell',
       category: 'bess',
@@ -306,7 +348,7 @@ describe('picks and clicks (AC-2.6)', () => {
     expect(onClickMap).toHaveBeenCalledTimes(1);
 
     fake.map().trigger('click', {
-      domEvent: { target: fake.marker('Sun Farm').dot },
+      domEvent: { target: fake.marker('School District').dot },
     });
     expect(onClickMap).toHaveBeenCalledTimes(1);
   });
@@ -316,11 +358,11 @@ describe('marker looks (AC-2.4, AC-2.5, NFR-002)', () => {
   it('raises the picked marker above the rest and dims other categories', () => {
     const layer = create();
     layer.show({ filter: null, project: { id: 'sun', category: 'solar' } });
-    const sun = fake.marker('Sun Farm');
+    const sun = fake.marker('School District');
     expect(sun.look).toBe('selected');
-    expect(fake.marker('Isle Array').look).toBe('normal');
-    expect(fake.marker('Cell Bank').look).toBe('dimmed');
-    expect(fake.marker('Bulb Works').look).toBe('dimmed');
+    expect(fake.marker('University').look).toBe('normal');
+    expect(fake.marker('Hospital').look).toBe('dimmed');
+    expect(fake.marker('Courthouse').look).toBe('dimmed');
     for (const marker of fake.markers) {
       expect(marker.map).toBe(fake.map());
       if (marker !== sun)
@@ -331,10 +373,10 @@ describe('marker looks (AC-2.4, AC-2.5, NFR-002)', () => {
   it('takes other categories off the map under a filter, and puts them back after', () => {
     const layer = create();
     layer.show({ filter: 'solar', project: null });
-    expect(fake.marker('Cell Bank').map).toBeNull();
-    expect(fake.marker('Bulb Works').map).toBeNull();
-    expect(fake.marker('Sun Farm').map).toBe(fake.map());
-    expect(fake.marker('Isle Array').look).toBe('normal');
+    expect(fake.marker('Hospital').map).toBeNull();
+    expect(fake.marker('Courthouse').map).toBeNull();
+    expect(fake.marker('School District').map).toBe(fake.map());
+    expect(fake.marker('University').look).toBe('normal');
 
     layer.show(idle);
     for (const marker of fake.markers) {
@@ -346,7 +388,7 @@ describe('marker looks (AC-2.4, AC-2.5, NFR-002)', () => {
 
   it('animates the scale and fade only when the visitor allows motion', () => {
     create();
-    const classes = [...fake.marker('Sun Farm').dot.classList];
+    const classes = [...fake.marker('School District').dot.classList];
     expect(classes.some((name) => name.includes('transition'))).toBe(true);
     for (const name of classes.filter((c) => c.includes('transition'))) {
       expect(name).toMatch(/^motion-safe:/);
@@ -460,9 +502,9 @@ describe('the map (AC-2.9, AC-2.10)', () => {
 });
 
 describe('outlines and mask (AC-2.1, AC-2.2)', () => {
-  it('draws the outlines file in the data layer', () => {
+  it('draws the outlines file in the data layer, with Hawaii in its inset', () => {
     create();
-    expect(fake.map().data.added).toEqual([outlines]);
+    expect(fake.map().data.added).toEqual([insetOutlines(outlines)]);
   });
 
   it('masks land outside the US in solid white', () => {
@@ -476,7 +518,7 @@ describe('outlines and mask (AC-2.1, AC-2.2)', () => {
 
   it('shades a state by the plotted projects inside it', () => {
     create();
-    // Sun Farm is the one plotted project in Westland. The hidden, inactive, and
+    // The school district is the one plotted project in Westland. The hidden, inactive, and
     // uncategorized projects there don't count.
     expect(fake.map().data.styleOf({ name: 'Westland' })).toMatchObject({
       fillColor: shadeFor(1),
@@ -491,12 +533,14 @@ describe('outlines and mask (AC-2.1, AC-2.2)', () => {
     });
   });
 
-  it('lets clicks on states and the mask reach the map', () => {
+  it('lets clicks on states, the mask, and the inset reach the map', () => {
     create();
     for (const properties of [
       { mask: true },
       { name: 'Westland' },
       { name: 'Emptyland' },
+      { name: 'Hawaii', inset: true },
+      { frame: true },
     ]) {
       expect(fake.map().data.styleOf(properties).clickable).toBe(false);
     }
@@ -506,6 +550,72 @@ describe('outlines and mask (AC-2.1, AC-2.2)', () => {
     create(plotted, null);
     expect(fake.map().data.added).toEqual([]);
     expect(fake.markers).toHaveLength(plotted.length);
+  });
+});
+
+describe('the Hawaii inset (AC-2.10, D-55)', () => {
+  const inFrame = ({ lat, lng }: google.maps.LatLngLiteral) =>
+    lat >= HAWAII_FRAME.south &&
+    lat <= HAWAII_FRAME.north &&
+    lng >= HAWAII_FRAME.west &&
+    lng <= HAWAII_FRAME.east;
+
+  it("draws Hawaii's markers in the inset, inside the first view", () => {
+    create();
+    const isle = fake.marker('University').position;
+    expect(isle).toEqual(toInset(places.honolulu));
+    expect(inFrame(isle)).toBe(true);
+    expect(inOpenArea(isle)).toBe(true);
+    // A marker outside Hawaii stays at its pin.
+    expect(fake.marker('School District').position).toEqual({
+      lat: 40,
+      lng: -100,
+    });
+  });
+
+  it("shades the inset by Hawaii's real pins", () => {
+    create();
+    expect(
+      fake.map().data.styleOf({ name: 'Hawaii', inset: true }),
+    ).toMatchObject({ fillColor: shadeFor(1), fillOpacity: 1 });
+  });
+
+  // The inset sits over the white mask, so a clear fill would hide it.
+  it('fills an inset without projects with the base land', () => {
+    create(plotted.filter(({ id }) => id !== 'isle'));
+    expect(
+      fake.map().data.styleOf({ name: 'Hawaii', inset: true }),
+    ).toMatchObject({ fillColor: BASE_LAND, fillOpacity: 1 });
+  });
+
+  it('draws the inset above the mask, and the frame as a thin line above both', () => {
+    create();
+    const { data } = fake.map();
+    const mask = data.styleOf({ mask: true }).zIndex ?? 0;
+    const inset = data.styleOf({ name: 'Hawaii', inset: true }).zIndex ?? 0;
+    const frame = data.styleOf({ frame: true });
+    expect(inset).toBeGreaterThan(mask);
+    expect(frame.zIndex ?? 0).toBeGreaterThan(inset);
+    expect(frame).toMatchObject({ fillOpacity: 0, strokeWeight: 1 });
+  });
+
+  it('flies to the inset for a Hawaii state pick', () => {
+    reduceMotion = true;
+    const layer = create();
+    layer.focus({ kind: 'state', name: 'Hawaii' });
+    expect(inFrame(camera().center)).toBe(true);
+    expect(inOpenArea(toInset(places.hilo))).toBe(true);
+  });
+
+  it('centers a Hawaii ZIP in the inset', () => {
+    reduceMotion = true;
+    const layer = create();
+    layer.focus({ kind: 'point', point: places.honolulu });
+    const landed = screenPoint(toInset(places.honolulu), camera(), size);
+    expect(landed.x).toBeCloseTo(openMiddle().x, 6);
+    expect(landed.y).toBeCloseTo(openMiddle().y, 6);
+    // The real spot, which the mask hides, sits far off screen.
+    expect(inOpenArea(places.honolulu)).toBe(false);
   });
 });
 

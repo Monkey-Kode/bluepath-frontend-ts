@@ -36,16 +36,19 @@ const project = (
 const PROJECTS = [
   project('ford', {
     plantName: 'Ford Motor Company',
+    entity: ['Commercial Building'],
     state: 'Michigan',
     location: { lat: 42.31, lng: -83.21 },
   }),
   project('stanford', {
     title: 'Stanford Solar',
+    entity: ['University'],
     state: 'CA',
     location: { lat: 37.43, lng: -122.17 },
   }),
   project('cartwright', {
     projectName: 'Cartwright School',
+    entity: ['School District'],
     address: '6308 W Campbell Ave, Phoenix, Arizona 85033',
     state: 'Arizona',
     projectType: 'Energy Efficiency',
@@ -70,11 +73,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderSearch() {
+function renderSearch(projects: readonly SearchProject[] = PROJECTS) {
   const user = userEvent.setup();
   render(
     <MapSearch
-      projects={PROJECTS}
+      projects={projects}
       onPickProject={onPickProject}
       onFocus={onFocus}
       lookupZip={lookup}
@@ -96,7 +99,7 @@ describe('MapSearch: one box (AC-9.1, AC-9.2)', () => {
   it('offers no mode buttons, and hints at names, states, and ZIP codes', () => {
     const { box } = renderSearch();
     expect(screen.queryByRole('button')).toBeNull();
-    expect(box).toHaveAttribute('placeholder', 'Name / State / ZIP code');
+    expect(box).toHaveAttribute('placeholder', 'Entity / State / ZIP code');
   });
 });
 
@@ -109,18 +112,42 @@ describe('MapSearch: names and places (AC-9.2, AC-9.6)', () => {
 
     await user.type(box, 'ord');
     expect(options()).toEqual([
-      expect.stringContaining('Ford Motor Company'),
-      expect.stringContaining('Stanford Solar'),
+      expect.stringContaining('Commercial Building'),
+      expect.stringContaining('University'),
     ]);
     expect(box).toHaveAttribute('aria-expanded', 'true');
     expect(status()).toHaveTextContent('2 results');
   });
 
-  it('shows each row with its place', async () => {
+  it('shows each row by its entity type, category, and place, with no name (D-56)', async () => {
     const { user, box } = renderSearch();
     await user.type(box, 'cartwright');
     // The category shows as words, never by the swatch's color alone.
-    expect(options()).toEqual(['Cartwright SchoolEnergy Efficiency · Arizona']);
+    expect(options()).toEqual(['School DistrictEnergy Efficiency · Arizona']);
+    await user.clear(box);
+    await user.type(box, 'ford');
+    expect(screen.getByRole('listbox')).not.toHaveTextContent(
+      /Ford Motor|Stanford Solar/,
+    );
+  });
+
+  it('finds a project by its entity type (D-56)', async () => {
+    const { user, box } = renderSearch();
+    await user.type(box, 'school district');
+    expect(options()).toEqual(['School DistrictEnergy Efficiency · Arizona']);
+  });
+
+  it('leads a row with the category when the project has no entity type', async () => {
+    const { user, box } = renderSearch([
+      project('plain', {
+        plantName: 'Plain Plant',
+        state: 'Iowa',
+        location: { lat: 42, lng: -93.5 },
+      }),
+    ]);
+    await user.type(box, 'plain');
+    // The category leads, so the second line gives only the place.
+    expect(options()).toEqual(['SolarIowa']);
   });
 
   it('says so when nothing matches', async () => {
@@ -138,11 +165,11 @@ describe('MapSearch: names and places (AC-9.2, AC-9.6)', () => {
     await user.type(box, 'ford');
 
     await user.click(
-      screen.getByRole('option', { name: /Ford Motor Company/ }),
+      screen.getByRole('option', { name: /Commercial Building/ }),
     );
 
     expect(onPickProject).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'ford', name: 'Ford Motor Company' }),
+      expect.objectContaining({ id: 'ford', category: 'solar' }),
     );
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(box).toHaveFocus();
@@ -153,7 +180,7 @@ describe('MapSearch: a tap on a phone (AC-9.8)', () => {
   it('drops focus after a touch pick, so the keyboard closes and the map shows', async () => {
     const { user, box } = renderSearch();
     await user.type(box, 'ford');
-    const option = screen.getByRole('option', { name: /Ford Motor Company/ });
+    const option = screen.getByRole('option', { name: /Commercial Building/ });
 
     fireEvent.pointerDown(option, { pointerType: 'touch' });
     fireEvent.click(option);
@@ -169,7 +196,7 @@ describe('MapSearch: keyboard (AC-9.7)', () => {
     await user.type(box, 'ford');
 
     await user.keyboard('{ArrowDown}{ArrowDown}');
-    const second = screen.getByRole('option', { name: /Stanford Solar/ });
+    const second = screen.getByRole('option', { name: /University/ });
     expect(box).toHaveAttribute('aria-activedescendant', second.id);
     expect(second).toHaveAttribute('aria-selected', 'true');
 
@@ -189,7 +216,7 @@ describe('MapSearch: keyboard (AC-9.7)', () => {
 
     expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' });
     expect(scrollIntoView.mock.contexts.at(-1)).toBe(
-      screen.getByRole('option', { name: /Stanford Solar/ }),
+      screen.getByRole('option', { name: /University/ }),
     );
   });
 
@@ -224,17 +251,17 @@ describe('MapSearch: states (AC-9.4)', () => {
     // state holds "ca" follow it.
     expect(options()).toEqual([
       'CaliforniaState · 1 project',
-      expect.stringContaining('Cartwright School'),
-      expect.stringContaining('Stanford Solar'),
+      expect.stringContaining('School District'),
+      expect.stringContaining('University'),
     ]);
 
     await user.click(screen.getByRole('option', { name: /^California/ }));
     expect(onFocus).toHaveBeenCalledWith({ kind: 'state', name: 'California' });
     expect(box).toHaveValue('California');
-    expect(options()).toEqual([expect.stringContaining('Stanford Solar')]);
+    expect(options()).toEqual([expect.stringContaining('University')]);
     expect(status()).toHaveTextContent('California: 1 project');
 
-    await user.click(screen.getByRole('option', { name: /Stanford Solar/ }));
+    await user.click(screen.getByRole('option', { name: /University/ }));
     expect(onPickProject).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'stanford' }),
     );
@@ -245,7 +272,7 @@ describe('MapSearch: states (AC-9.4)', () => {
     await user.type(box, 'arizona');
     expect(options()).toEqual([
       'ArizonaState · 1 project',
-      expect.stringContaining('Cartwright School'),
+      expect.stringContaining('School District'),
     ]);
   });
 
@@ -263,7 +290,7 @@ describe('MapSearch: states (AC-9.4)', () => {
     await user.type(box, 'calif');
     expect(options()).toEqual([
       'CaliforniaState · 1 project',
-      expect.stringContaining('Stanford Solar'),
+      expect.stringContaining('University'),
     ]);
     expect(lookup).not.toHaveBeenCalled();
   });
@@ -295,7 +322,7 @@ describe('MapSearch: back to the whole map (AC-9.10)', () => {
     const { user, box } = renderSearch();
     await user.type(box, 'ford');
     await user.click(
-      screen.getByRole('option', { name: /Ford Motor Company/ }),
+      screen.getByRole('option', { name: /Commercial Building/ }),
     );
     await user.clear(box);
     expect(onFocus).toHaveBeenCalledExactlyOnceWith({ kind: 'home' });
@@ -333,7 +360,7 @@ describe('MapSearch: ZIP codes (AC-9.5, AC-9.6)', () => {
     // Four digits search names and addresses. Cartwright's address holds 85033.
     await user.type(box, '8503');
     expect(lookup).not.toHaveBeenCalled();
-    expect(options()).toEqual([expect.stringContaining('Cartwright School')]);
+    expect(options()).toEqual([expect.stringContaining('School District')]);
 
     await user.type(box, '3');
     expect(lookup).toHaveBeenCalledOnce();
@@ -342,9 +369,9 @@ describe('MapSearch: ZIP codes (AC-9.5, AC-9.6)', () => {
       expect(onFocus).toHaveBeenCalledWith({ kind: 'point', point: PHOENIX }),
     );
     expect(options()).toEqual([
-      expect.stringMatching(/^Cartwright School.*8 mi$/),
-      expect.stringMatching(/^Stanford Solar.*mi$/),
-      expect.stringMatching(/^Ford Motor Company.*mi$/),
+      expect.stringMatching(/^School District.*8 mi$/),
+      expect.stringMatching(/^University.*mi$/),
+      expect.stringMatching(/^Commercial Building.*mi$/),
     ]);
     expect(onFocus).toHaveBeenCalledOnce();
   });

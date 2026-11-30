@@ -1,6 +1,6 @@
 /**
  * Display rules for map projects. The map, the ticker, and case studies all read them, so a
- * project shows the same name, location, and fields everywhere.
+ * project shows the same location and fields everywhere. The map shows no names (D-56).
  */
 import {
   CATEGORY_BY_KEY,
@@ -38,10 +38,19 @@ export interface PanelField {
   value: string;
 }
 
+/** What the map shows in place of a project's name (D-56). */
+export interface ProjectLabel {
+  /** The entity type, as the live site and the ticker lead with it, else the category. */
+  lead: string;
+  /** The category's name. Null when the lead already gives it. */
+  category: string | null;
+  /** The city and state, such as "Phoenix, Arizona", or null. */
+  place: string | null;
+}
+
 export interface ProjectPanel {
-  name: string;
-  /** Blank when it matches the name. */
-  projectName: string | null;
+  /** The label's lead. */
+  lead: string;
   category: CategoryKey | null;
   /** In panel order, with blank fields dropped. */
   fields: PanelField[];
@@ -76,7 +85,10 @@ export function isPlotted<T extends MapProject>(
   );
 }
 
-/** Plant Name, else Project Name, else the website's old title. */
+/**
+ * Plant Name, else Project Name, else the website's old title. The Studio, case studies, and map
+ * search read it. The map never shows it (D-56).
+ */
 export function displayName(
   project: Pick<MapProject, 'plantName' | 'projectName' | 'title'>,
 ) {
@@ -110,29 +122,38 @@ const numberOf = (value: number | null | undefined) =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
 /**
+ * The panel, the markers, and the search rows lead with this in place of a name (D-56). BlueIQ's
+ * file has no Entity Type, so many plants lead with their category.
+ */
+export function labelOf(project: MapProject): ProjectLabel {
+  const key = categoryOf(project);
+  const category = key && CATEGORY_BY_KEY[key].label;
+  const entity = distinct(project.entity).join(', ');
+  return {
+    lead: entity || category || '',
+    category: entity ? category : null,
+    place: locationOf(project),
+  };
+}
+
+/**
  * What the panel shows for a picked marker (AC-2.4). After the category and location, it shows
  * the fields from BlueIQ's daily file, each only when filled (G2, G3).
  */
 export function panelOf(project: MapProject): ProjectPanel {
-  const name = displayName(project);
-  const projectName = clean(project.projectName);
-  const category = categoryOf(project);
+  const { lead, category, place } = labelOf(project);
   const sizeMw = numberOf(project.sizeMw);
   const financingAmount = numberOf(project.financingAmount);
   const fields: [string, string | null][] = [
-    ['Category', category && CATEGORY_BY_KEY[category].label],
-    ['Location', locationOf(project)],
+    ['Category', category],
+    ['Location', place],
     ['Technology / Project Type', clean(project.projectType)],
     ['Financing', financingAmount === null ? null : dollars(financingAmount)],
     ['Size', sizeMw === null ? null : `${megawatts.format(sizeMw)} MWdc`],
   ];
   return {
-    name,
-    projectName:
-      projectName && projectName.toLowerCase() !== name.toLowerCase()
-        ? projectName
-        : null,
-    category,
+    lead,
+    category: categoryOf(project),
     fields: fields.flatMap(([label, value]) =>
       value ? [{ label, value }] : [],
     ),

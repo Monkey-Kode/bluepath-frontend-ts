@@ -30,6 +30,7 @@ const project = (
 
 const FORD = project('ford', {
   plantName: 'Ford Motor Company',
+  entity: ['Commercial Building'],
   address: '1 American Rd, Dearborn, MI 48126',
   state: 'Michigan',
   location: { lat: 42.31, lng: -83.21 },
@@ -115,15 +116,43 @@ describe('plain search (AC-9.2)', () => {
     expect(matchProjects(many, 'sun')).toHaveLength(10);
   });
 
-  it('gives each row a name, a category, and a place', () => {
+  it('matches an entity type (D-56)', () => {
+    expect(ids(matchProjects(ALL, 'commercial'))).toEqual(['ford']);
+    expect(ids(matchProjects(ALL, '  COMMERCIAL  building '))).toEqual([
+      'ford',
+    ]);
+  });
+
+  it("gives each row the panel's lead, its category, and its place, with no name (D-56)", () => {
     expect(matchProjects(ALL, 'cartwright')).toEqual([
       {
         id: 'phoenix',
-        name: 'Cartwright School',
         category: 'energyEfficiency',
-        place: 'Arizona',
+        label: { lead: 'Energy Efficiency', category: null, place: 'Arizona' },
       },
     ]);
+    expect(matchProjects(ALL, 'ford motor')).toEqual([
+      {
+        id: 'ford',
+        category: 'solar',
+        label: {
+          lead: 'Commercial Building',
+          category: 'Solar',
+          place: 'Michigan',
+        },
+      },
+    ]);
+  });
+
+  it('never puts a name in a row, in any search', () => {
+    const rows = JSON.stringify([
+      matchProjects(ALL, 'ford'),
+      projectsInState(ALL, 'Michigan'),
+      nearestProjects(ALL, { lat: 42.3, lng: -83.2 }),
+    ]);
+    for (const name of ['Ford Motor Company', 'Stanford Solar', 'Cartwright']) {
+      expect(rows).not.toContain(name);
+    }
   });
 });
 

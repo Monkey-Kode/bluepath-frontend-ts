@@ -9,8 +9,9 @@ import {
   clean,
   displayName,
   isPlotted,
-  locationOf,
+  labelOf,
   type MapProject,
+  type ProjectLabel,
 } from './display';
 import { MAP_STATES, type StateOutlines, stateAt } from './outlines';
 
@@ -27,10 +28,10 @@ export interface SearchProject extends MapProject {
 
 export interface ProjectResult {
   id: string;
-  name: string;
+  /** Picks the row's swatch. */
   category: CategoryKey;
-  /** The city and state, such as "Phoenix, Arizona", or null. */
-  place: string | null;
+  /** What the row shows. It never holds a name (D-56). */
+  label: ProjectLabel;
   /** The distance from a searched ZIP. Only ZIP Code search sets it. */
   miles?: number;
 }
@@ -79,20 +80,39 @@ function plotted(projects: readonly SearchProject[]): Plotted[] {
 
 const resultOf = ({ project, category }: Plotted): ProjectResult => ({
   id: project.id,
-  name: displayName(project),
   category,
-  place: locationOf(project),
+  label: labelOf(project),
 });
 
-const byName = (a: ProjectResult, b: ProjectResult) =>
-  a.name.localeCompare(b.name);
+/** A result with the name it hides, which only breaks ties. */
+interface Row {
+  result: ProjectResult;
+  name: string;
+}
+
+const rowOf = (entry: Plotted): Row => ({
+  result: resultOf(entry),
+  name: displayName(entry.project),
+});
+
+/** Rows sort by what they show, then by name, so the order never shifts between visits. */
+const byRow = ({ result: a, name: x }: Row, { result: b, name: y }: Row) =>
+  a.label.lead.localeCompare(b.label.lead) ||
+  (a.label.place ?? '').localeCompare(b.label.place ?? '') ||
+  x.localeCompare(y);
+
+/** The names and entity types, which a plain search ranks by. */
+const ranked = (project: SearchProject) => [
+  project.plantName,
+  project.projectName,
+  project.title,
+  ...(project.entity ?? []),
+];
 
 /** The text a plain search looks in. Each field stays apart, so a match never spans two. */
 function searchText(project: SearchProject) {
   return [
-    project.plantName,
-    project.projectName,
-    project.title,
+    ...ranked(project),
     project.address,
     project.city,
     stateName(project.state),
@@ -101,14 +121,21 @@ function searchText(project: SearchProject) {
     .join('\n');
 }
 
-/** A name that starts with the text comes first, then a name with a word that does. */
-function rank(name: string, query: string) {
-  const lower = name.toLowerCase();
-  if (lower.startsWith(query)) return 0;
-  return lower.split(' ').some((word) => word.startsWith(query)) ? 1 : 2;
+/**
+ * A name or entity type that starts with the text comes first, then one with a word that does.
+ * A match in the place comes last.
+ */
+function rank(project: SearchProject, query: string) {
+  return Math.min(
+    ...ranked(project).map((text) => {
+      const lower = normalize(text);
+      if (lower.startsWith(query)) return 0;
+      return lower.split(' ').some((word) => word.startsWith(query)) ? 1 : 2;
+    }),
+  );
 }
 
-/** Plotted projects whose name or place holds the text (AC-9.2). */
+/** Plotted projects whose name, entity type, or place holds the text (AC-9.2, D-56). */
 export function matchProjects(
   projects: readonly SearchProject[],
   text: string,
@@ -117,9 +144,10 @@ export function matchProjects(
   if (query.length < MIN_QUERY_LENGTH) return [];
   return plotted(projects)
     .filter(({ project }) => searchText(project).includes(query))
-    .map(resultOf)
-    .sort((a, b) => rank(a.name, query) - rank(b.name, query) || byName(a, b))
-    .slice(0, MAX_RESULTS);
+    .map((entry) => ({ ...rowOf(entry), rank: rank(entry.project, query) }))
+    .sort((a, b) => a.rank - b.rank || byRow(a, b))
+    .slice(0, MAX_RESULTS)
+    .map(({ result }) => result);
 }
 
 /**
@@ -157,7 +185,7 @@ export function matchStates(
     );
 }
 
-/** Every plotted project in a state, by name. A state's list can pass 10, so it scrolls. */
+/** Every plotted project in a state, in row order. A state's list can pass 10, so it scrolls. */
 export function projectsInState(
   projects: readonly SearchProject[],
   name: string,
@@ -165,8 +193,9 @@ export function projectsInState(
 ): ProjectResult[] {
   return plotted(projects)
     .filter(({ project, location }) => stateOf(project, location) === name)
-    .map(resultOf)
-    .sort(byName);
+    .map(rowOf)
+    .sort(byRow)
+    .map(({ result }) => result);
 }
 
 /** ZIP Code search waits for exactly five digits (AC-9.5). */

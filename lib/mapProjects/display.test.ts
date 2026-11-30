@@ -3,6 +3,7 @@ import {
   displayName,
   isPlotted,
   isShown,
+  labelOf,
   locationOf,
   panelOf,
 } from './display';
@@ -119,15 +120,76 @@ describe('locationOf', () => {
   });
 });
 
-describe('panelOf (AC-2.4, G2)', () => {
-  // Status and the website's old Entity type, Technologies, Financing, and Size ($) stay off.
-  it("shows the name, the project name, and BlueIQ's fields in order", () => {
+describe('labelOf (AC-2.8, AC-9.2, D-56)', () => {
+  it('leads with the entity type, then gives the category and the place', () => {
+    expect(labelOf(project)).toEqual({
+      lead: 'K-12',
+      category: 'Solar',
+      place: 'Newton, Massachusetts',
+    });
+  });
+
+  it('leads with the category when the project has no entity type, and gives it once', () => {
+    for (const entity of [null, [], [' ', null]]) {
+      expect(labelOf({ ...project, entity })).toEqual({
+        lead: 'Solar',
+        category: null,
+        place: 'Newton, Massachusetts',
+      });
+    }
+  });
+
+  it('gives each entity type once', () => {
+    expect(
+      labelOf({
+        ...project,
+        entity: ['School District', ' School  District ', 'Municipal'],
+      }).lead,
+    ).toBe('School District, Municipal');
+  });
+
+  it('never gives a name', () => {
+    expect(Object.values(labelOf(project))).not.toContain(displayName(project));
+    expect(JSON.stringify(labelOf(project))).not.toMatch(
+      /Newton (High|Public)/,
+    );
+  });
+});
+
+describe('panelOf (AC-2.4, G2, D-56)', () => {
+  // Status and the website's old Technologies, Financing, and Size ($) stay off.
+  it("leads with the entity type, then shows BlueIQ's fields in order", () => {
     expect(panelOf(project)).toEqual({
-      name: 'Newton High School',
-      projectName: 'Newton Public Schools',
+      lead: 'K-12',
       category: 'solar',
       fields: [
         { label: 'Category', value: 'Solar' },
+        { label: 'Location', value: 'Newton, Massachusetts' },
+        { label: 'Technology / Project Type', value: 'Solar' },
+        { label: 'Financing', value: '$1,250,000' },
+        { label: 'Size', value: '1.5092 MWdc' },
+      ],
+    });
+  });
+
+  it('shows no name, whichever name field is filled', () => {
+    const panel = JSON.stringify(
+      panelOf({ ...project, title: 'Fort Smith Courthouse' }),
+    );
+    for (const name of [
+      'Newton High School',
+      'Newton Public Schools',
+      'Fort Smith Courthouse',
+    ]) {
+      expect(panel).not.toContain(name);
+    }
+  });
+
+  it('leads with the category when the project has no entity type, and drops the Category line', () => {
+    expect(panelOf({ ...project, entity: null })).toMatchObject({
+      lead: 'Solar',
+      category: 'solar',
+      fields: [
         { label: 'Location', value: 'Newton, Massachusetts' },
         { label: 'Technology / Project Type', value: 'Solar' },
         { label: 'Financing', value: '$1,250,000' },
@@ -158,17 +220,6 @@ describe('panelOf (AC-2.4, G2)', () => {
     });
     expect(fields).toContainEqual({ label: 'Size', value: '1,234.5678 MWdc' });
     expect(fields).toContainEqual({ label: 'Financing', value: '$99.50' });
-  });
-
-  it('leaves out the project name when it matches the name', () => {
-    expect(
-      panelOf({ ...project, plantName: null, projectName: 'Newton' })
-        .projectName,
-    ).toBeNull();
-    expect(
-      panelOf({ ...project, plantName: 'Newton', projectName: ' newton ' })
-        .projectName,
-    ).toBeNull();
   });
 
   // A website-only project has none of BlueIQ's fields (G3).

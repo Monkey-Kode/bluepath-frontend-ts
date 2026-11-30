@@ -152,7 +152,7 @@ export function fakeMaps() {
         throw new Error(`Expected one map, found ${maps.length}.`);
       return maps[0];
     },
-    /** The marker whose accessible name starts with the project's name. */
+    /** The marker whose accessible name starts with this lead, such as the entity type. */
     marker(name: string) {
       const found = markers.find((marker) =>
         marker.title.startsWith(`${name}, `),
