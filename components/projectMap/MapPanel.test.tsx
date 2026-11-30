@@ -69,11 +69,12 @@ describe('MapPanel resting view (AC-2.7)', () => {
 });
 
 describe('MapPanel project view (AC-2.4)', () => {
-  it('shows the name, the project name, and each field in order', () => {
+  it('leads with the entity type, then shows each field in order, with no name (D-56)', () => {
     render(<MapPanel view={picked} project={newton} copy={copy} />);
     const region = liveRegion();
-    expect(within(region).getByText('Newton High School')).toBeVisible();
-    expect(within(region).getByText('Newton Rooftop Solar')).toBeVisible();
+    expect(within(region).getByText('K-12')).toBeVisible();
+    expect(region).not.toHaveTextContent('Newton High School');
+    expect(region).not.toHaveTextContent('Newton Rooftop Solar');
     expect(terms()).toEqual([
       'Category',
       'Location',
@@ -93,6 +94,24 @@ describe('MapPanel project view (AC-2.4)', () => {
       '0.5465 MWdc',
     ]);
     expect(region).not.toHaveTextContent(copy.restingPrompt);
+  });
+
+  it('leads with the category when the project has no entity type', () => {
+    render(
+      <MapPanel
+        view={picked}
+        project={{ ...newton, entity: null }}
+        copy={copy}
+      />,
+    );
+    const region = liveRegion();
+    expect(region.querySelector('p')).toHaveTextContent(/^Solar$/);
+    expect(terms()).toEqual([
+      'Location',
+      'Technology / Project Type',
+      'Financing',
+      'Size',
+    ]);
   });
 
   it('drops blank fields and keeps the rest', () => {
@@ -157,7 +176,7 @@ describe('MapPanel switching (AC-2.7, AC-2.8)', () => {
 
     rerender(<MapPanel view={picked} project={newton} copy={copy} />);
     expect(liveRegion()).toBe(region);
-    expect(region).toHaveTextContent('Newton High School');
+    expect(region).toHaveTextContent('K-12');
 
     rerender(
       <MapPanel view={{ kind: 'category', category: 'solar' }} copy={copy} />,

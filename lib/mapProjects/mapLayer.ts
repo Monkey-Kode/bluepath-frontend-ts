@@ -17,10 +17,11 @@ import {
   type Padding,
   zoomForSpan,
 } from './camera';
-import { displayName, isPlotted, type MapProject } from './display';
+import { isPlotted, labelOf, type MapProject } from './display';
+import { insetOutlines, toInset } from './inset';
 import { boundsOf, type StateOutlines } from './outlines';
 import { markerLook, type PickedProject, type Selection } from './selection';
-import { countByState, shadeFor } from './shading';
+import { countByState, SHADES, shadeFor } from './shading';
 
 export interface LayerProject extends MapProject {
   id: string;
@@ -70,8 +71,8 @@ const STATE_MAX_ZOOM = 9;
 /** How long a search pick's flight takes. */
 const FLIGHT_MS = 1200;
 
-/** The first view (AC-2.10). */
-const LOWER_48: google.maps.LatLngBoundsLiteral = {
+/** The first view (AC-2.10). The Hawaii inset sits inside it (D-55). */
+export const LOWER_48: google.maps.LatLngBoundsLiteral = {
   south: 24.4,
   west: -124.8,
   north: 49.4,
@@ -95,6 +96,15 @@ const US_REGION: google.maps.LatLngBoundsLiteral = {
 };
 
 const SURROUND = '#ffffff';
+
+/**
+ * The Map ID's land, sampled from a state with no projects. The Hawaii inset sits over the mask,
+ * so it paints this itself when Hawaii has no projects (D-55).
+ */
+export const BASE_LAND = '#6884A7';
+
+/** The inset's frame takes the darkest shade's blue, as a thin line on the white surround. */
+const FRAME_COLOR = SHADES[0].color;
 
 /** Whether two cameras match, give or take rounding in Google's own copy. */
 const sameCamera = (a: Camera, b: Camera | null) =>
@@ -198,21 +208,30 @@ export function createMapLayer(
     flight = requestAnimationFrame(step);
   };
 
-  if (outlines) drawOutlines(map, outlines, projects);
+  // The map draws Hawaii in its inset. Counts and search still use the real outlines (D-55).
+  const drawn = outlines && insetOutlines(outlines);
+  if (outlines && drawn)
+    drawOutlines(map, drawn, countByState(outlines, projects));
 
   const markers = projects.filter(isPlotted).flatMap((project) => {
     const category = categoryOf(project);
     if (!category) return [];
-    const { color, label } = CATEGORY_BY_KEY[category];
-    // Google gets plain coordinates, without Sanity's `_type` on a geopoint.
-    const position = { lat: project.location.lat, lng: project.location.lng };
+    const { color } = CATEGORY_BY_KEY[category];
+    const { lead, category: named, place } = labelOf(project);
+    // Google gets plain coordinates, without Sanity's `_type` on a geopoint. A pin in Hawaii
+    // moves into the inset (D-55).
+    const position = toInset({
+      lat: project.location.lat,
+      lng: project.location.lng,
+    });
     const dot = document.createElement('span');
     dot.className = DOT_CLASSES;
     dot.style.backgroundColor = color;
     const marker = new AdvancedMarkerElement({
       map,
       position,
-      title: `${displayName(project)}, ${label}`,
+      // The hover text and accessible name give no project name (D-56).
+      title: [lead, named, place].filter(Boolean).join(', '),
       content: dot,
       // A clickable marker takes Tab, the arrow keys, Enter, and Space (AC-2.8).
       gmpClickable: true,
@@ -254,14 +273,14 @@ export function createMapLayer(
         return;
       }
       if (target.kind === 'state') {
-        const bounds = outlines && boundsOf(outlines, target.name);
+        const bounds = drawn && boundsOf(drawn, target.name);
         if (bounds)
           fly(cameraForBounds(bounds, sizeOf(), padding(), STATE_MAX_ZOOM));
         return;
       }
       const point =
         target.kind === 'point'
-          ? target.point
+          ? toInset(target.point)
           : markers.find(({ picked }) => picked.id === target.id)?.position;
       if (!point) return;
       const zoom = zoomForSpan(
@@ -283,14 +302,19 @@ export function createMapLayer(
   };
 }
 
+/** The mask draws lowest. Hawaii's inset draws over it, and the inset's frame over both. */
+const Z = { mask: 0, state: 1, frame: 2 } as const;
+
+/**
+ * `counts` come from the real outlines and never see a legend filter, so the shading stays fixed
+ * (AC-2.2).
+ */
 function drawOutlines(
   map: google.maps.Map,
-  outlines: StateOutlines,
-  projects: readonly MapProject[],
+  drawn: StateOutlines,
+  counts: ReadonlyMap<string, number>,
 ) {
-  // The counts never see a legend filter, so the shading stays fixed (AC-2.2).
-  const counts = countByState(outlines, projects);
-  map.data.addGeoJson(outlines);
+  map.data.addGeoJson(drawn);
   // `clickable: false` lets a click on a state or the mask reach the map and clear the selection.
   map.data.setStyle((feature) => {
     if (feature.getProperty('mask') === true)
@@ -299,19 +323,32 @@ function drawOutlines(
         fillOpacity: 1,
         strokeWeight: 0,
         clickable: false,
+        zIndex: Z.mask,
+      };
+    if (feature.getProperty('frame') === true)
+      return {
+        fillOpacity: 0,
+        strokeColor: FRAME_COLOR,
+        strokeOpacity: 0.6,
+        strokeWeight: 1,
+        clickable: false,
+        zIndex: Z.frame,
       };
     const name = feature.getProperty('name');
     const shade = shadeFor(
       typeof name === 'string' ? (counts.get(name) ?? 0) : 0,
     );
+    // A state with no projects shows the Map ID's base land. The inset has none under it.
+    const fill =
+      shade ?? (feature.getProperty('inset') === true ? BASE_LAND : null);
     return {
-      // A state with no projects shows the Map ID's base land.
-      fillColor: shade ?? SURROUND,
-      fillOpacity: shade ? 1 : 0,
+      fillColor: fill ?? SURROUND,
+      fillOpacity: fill ? 1 : 0,
       strokeColor: SURROUND,
       strokeOpacity: 0.6,
       strokeWeight: 1,
       clickable: false,
+      zIndex: Z.state,
     };
   });
 }

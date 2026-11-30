@@ -6,7 +6,7 @@ import { STATE_ABBREVIATIONS } from '@/utils/extractState';
 
 /** A GeoJSON position, as [longitude, latitude]. */
 type Position = readonly number[];
-type Ring = readonly Position[];
+export type Ring = readonly Position[];
 
 export type OutlineGeometry =
   | { readonly type: 'Polygon'; readonly coordinates: readonly Ring[] }
@@ -17,8 +17,16 @@ export type OutlineGeometry =
 
 export interface OutlineFeature {
   readonly type: 'Feature';
-  /** A state carries its full name. The one mask feature carries `mask: true`. */
-  readonly properties: { readonly name?: string; readonly mask?: boolean };
+  /**
+   * A state carries its full name. The file's one mask feature carries `mask: true`. The map
+   * layer's drawn copy adds `inset` to Hawaii, a second mask, and a `frame` (D-55).
+   */
+  readonly properties: {
+    readonly name?: string;
+    readonly mask?: boolean;
+    readonly inset?: boolean;
+    readonly frame?: boolean;
+  };
   readonly geometry: OutlineGeometry;
 }
 

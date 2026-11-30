@@ -9,7 +9,6 @@ import {
   useState,
 } from 'react';
 import { twMerge } from 'tailwind-merge';
-import { CATEGORY_BY_KEY } from '@/lib/categories';
 import type { FocusTarget } from '@/lib/mapProjects/mapLayer';
 import type { StateOutlines } from '@/lib/mapProjects/outlines';
 import {
@@ -290,7 +289,7 @@ export default function MapSearch({
         aria-activedescendant={
           listShown && active >= 0 ? optionId(active) : undefined
         }
-        placeholder="Name / State / ZIP code"
+        placeholder="Entity / State / ZIP code"
         value={text}
         onChange={(event) => changeText(event.target.value)}
         onFocus={() => setOpen(true)}
@@ -358,15 +357,13 @@ export default function MapSearch({
                 <>
                   <Swatch category={option.result.category} />
                   <span className="min-w-0">
+                    {/* The entity type, else the category, stands in for the name (D-56). */}
                     <span className="block font-semibold text-blue">
-                      {option.result.name}
+                      {option.result.label.lead}
                     </span>
                     {/* The category shows as words too, never by color alone. */}
                     <span className="block text-xs">
-                      {[
-                        CATEGORY_BY_KEY[option.result.category].label,
-                        option.result.place,
-                      ]
+                      {[option.result.label.category, option.result.label.place]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>

@@ -93,11 +93,11 @@ function PanelContent({
 }
 
 function ProjectDetails({ project }: { project: MapProject }) {
-  const { name, projectName, fields } = panelOf(project);
+  // The entity type, else the category, leads in place of a name (D-56).
+  const { lead, fields } = panelOf(project);
   return (
     <>
-      <p className="font-semibold text-blue text-h4">{name}</p>
-      {projectName && <p className="text-fine">{projectName}</p>}
+      <p className="font-semibold text-blue text-h4">{lead}</p>
       {/* The fields wrap and center, one "Label: value" pair at a time, as in the design. */}
       <dl className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-1 text-fine">
         {fields.map(({ label, value }) => (

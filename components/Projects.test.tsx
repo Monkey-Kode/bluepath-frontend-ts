@@ -75,6 +75,7 @@ const casestudies: CaseStudy[] = [
     _id: 'sun',
     id: 'sun',
     plantName: 'Sun Farm',
+    entity: ['School District'],
     projectType: 'Solar',
     location: at(40, -100),
   },
@@ -83,6 +84,7 @@ const casestudies: CaseStudy[] = [
     _id: 'cell',
     id: 'cell',
     plantName: 'Cell Bank',
+    entity: ['Hospital'],
     projectType: 'BESS',
     location: at(35, -90),
   },
@@ -91,6 +93,7 @@ const casestudies: CaseStudy[] = [
     _id: 'isle',
     id: 'isle',
     plantName: 'Isle Array',
+    entity: ['University'],
     projectType: 'Solar',
     location: at(21.3, -157.8),
   },
@@ -179,11 +182,13 @@ const show = async () => {
 describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
   it('shows the picked project in the panel and marks its marker and category', async () => {
     await show();
-    act(() => fake.marker('Cell Bank').pick());
+    act(() => fake.marker('Hospital').pick());
 
-    expect(within(panel()).getByText('Cell Bank')).toBeVisible();
-    expect(fake.marker('Cell Bank').look).toBe('selected');
-    expect(fake.marker('Sun Farm').look).toBe('dimmed');
+    expect(within(panel()).getByText('Hospital')).toBeVisible();
+    // The entity type stands in for the plant's name (D-56).
+    expect(panel()).not.toHaveTextContent('Cell Bank');
+    expect(fake.marker('Hospital').look).toBe('selected');
+    expect(fake.marker('School District').look).toBe('dimmed');
     expect(legendEntry('Battery')).toHaveAttribute('data-look', 'match');
     expect(legendEntry('Solar')).toHaveAttribute('data-look', 'faded');
   });
@@ -192,16 +197,16 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
     const InfoWindow = vi.fn();
     vi.stubGlobal('google', { maps: { InfoWindow } });
     await show();
-    act(() => fake.marker('Sun Farm').pick());
+    act(() => fake.marker('School District').pick());
 
-    expect(within(panel()).getByText('Sun Farm')).toBeVisible();
+    expect(within(panel()).getByText('School District')).toBeVisible();
     expect(InfoWindow).not.toHaveBeenCalled();
   });
 
   it('puts the panel right after the legend, so Tab goes from a legend entry to the picked project (AC-2.8)', async () => {
     const user = userEvent.setup();
     await show();
-    act(() => fake.marker('Cell Bank').pick());
+    act(() => fake.marker('Hospital').pick());
     // Energy Efficiency is the legend's last entry.
     act(() => legendEntry('Energy Efficiency').focus());
     await user.tab();
@@ -215,9 +220,9 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
     await user.click(legendEntry('Battery'));
 
     expect(legendEntry('Battery')).toHaveAttribute('aria-pressed', 'true');
-    expect(fake.marker('Cell Bank').map).toBe(fake.map());
-    expect(fake.marker('Sun Farm').map).toBeNull();
-    expect(fake.marker('Isle Array').map).toBeNull();
+    expect(fake.marker('Hospital').map).toBe(fake.map());
+    expect(fake.marker('School District').map).toBeNull();
+    expect(fake.marker('University').map).toBeNull();
     expect(panel()).toHaveAttribute('data-view', 'category');
     expect(
       within(panel()).getByText('Batteries store power for later.'),
@@ -230,8 +235,8 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
     await user.click(legendEntry('Solar'));
 
     expect(legendEntry('Solar')).toHaveAttribute('aria-pressed', 'true');
-    expect(fake.marker('Sun Farm').map).toBe(fake.map());
-    expect(fake.marker('Cell Bank').map).toBeNull();
+    expect(fake.marker('School District').map).toBe(fake.map());
+    expect(fake.marker('Hospital').map).toBeNull();
     expect(panel()).toHaveAttribute('data-view', 'resting');
     expect(panel()).not.toHaveTextContent('Solar');
     expect(panel()).toHaveTextContent(copy.restingPrompt);
@@ -253,9 +258,9 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
     await show();
     await user.hover(legendEntry('Battery'));
 
-    expect(fake.marker('Cell Bank').map).toBe(fake.map());
-    expect(fake.marker('Sun Farm').map).toBeNull();
-    expect(fake.marker('Isle Array').map).toBeNull();
+    expect(fake.marker('Hospital').map).toBe(fake.map());
+    expect(fake.marker('School District').map).toBeNull();
+    expect(fake.marker('University').map).toBeNull();
     expect(legendEntry('Battery')).toHaveAttribute('data-look', 'filter');
     expect(legendEntry('Solar')).toHaveAttribute('data-look', 'faded');
     // Hover is a look. No entry is pressed, and the panel stays at rest.
@@ -273,7 +278,7 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
         relatedTarget: legendEntry('Battery'),
       });
     });
-    expect(fake.marker('Sun Farm').map).toBeNull();
+    expect(fake.marker('School District').map).toBeNull();
 
     await user.unhover(legendList());
     for (const marker of fake.markers) {
@@ -286,12 +291,12 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
   it('keeps the picked project on the map and in the panel while a legend entry is hovered', async () => {
     const user = userEvent.setup();
     await show();
-    act(() => fake.marker('Cell Bank').pick());
+    act(() => fake.marker('Hospital').pick());
     await user.hover(legendEntry('Solar'));
 
-    expect(fake.marker('Sun Farm').map).toBe(fake.map());
-    expect(fake.marker('Cell Bank').look).toBe('selected');
-    expect(within(panel()).getByText('Cell Bank')).toBeVisible();
+    expect(fake.marker('School District').map).toBe(fake.map());
+    expect(fake.marker('Hospital').look).toBe('selected');
+    expect(within(panel()).getByText('Hospital')).toBeVisible();
   });
 
   it("shows a legend click's result at once, while the pointer stays on the entry", async () => {
@@ -309,7 +314,7 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
 
   it('returns to the resting prompt after a click on empty map', async () => {
     await show();
-    act(() => fake.marker('Cell Bank').pick());
+    act(() => fake.marker('Hospital').pick());
     act(() =>
       fake.map().trigger('click', { domEvent: { target: fake.map().element } }),
     );
@@ -328,7 +333,7 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
     expect(panel()).toHaveTextContent(copy.restingPrompt);
     expect(legendEntry('Battery')).toHaveAttribute('aria-pressed', 'false');
 
-    act(() => fake.marker('Cell Bank').pick());
+    act(() => fake.marker('Hospital').pick());
     await user.click(document.body);
     expect(panel()).toHaveTextContent(copy.restingPrompt);
   });
@@ -336,31 +341,31 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
   it('keeps the selection on a click in the panel, the legend, or the search', async () => {
     const user = userEvent.setup();
     await show();
-    act(() => fake.marker('Cell Bank').pick());
-    await user.click(within(panel()).getByText('Cell Bank'));
+    act(() => fake.marker('Hospital').pick());
+    await user.click(within(panel()).getByText('Hospital'));
     await user.click(searchBox());
     await user.click(
       screen.getByRole('list', { name: 'Filter the map by category' }),
     );
 
-    expect(within(panel()).getByText('Cell Bank')).toBeVisible();
-    expect(fake.marker('Cell Bank').look).toBe('selected');
+    expect(within(panel()).getByText('Hospital')).toBeVisible();
+    expect(fake.marker('Hospital').look).toBe('selected');
   });
 
   // Google reports map clicks itself, and skips the click at the end of a drag.
   it('leaves clicks on the map to Google', async () => {
     const user = userEvent.setup();
     await show();
-    act(() => fake.marker('Cell Bank').pick());
+    act(() => fake.marker('Hospital').pick());
     await user.click(fake.map().element);
 
-    expect(fake.marker('Cell Bank').look).toBe('selected');
+    expect(fake.marker('Hospital').look).toBe('selected');
   });
 
   it('moves focus to the legend when Escape empties a focused panel', async () => {
     const user = userEvent.setup();
     await show();
-    act(() => fake.marker('Cell Bank').pick());
+    act(() => fake.marker('Hospital').pick());
     act(() => panel().focus());
     expect(panel()).toHaveFocus();
 
@@ -383,7 +388,7 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
 
   it('keeps the selection while the visitor pans and zooms', async () => {
     await show();
-    act(() => fake.marker('Cell Bank').pick());
+    act(() => fake.marker('Hospital').pick());
     act(() => {
       for (const name of [
         'dragstart',
@@ -397,8 +402,8 @@ describe('Projects map selection (AC-2.4 to AC-2.7)', () => {
         fake.map().trigger(name);
     });
 
-    expect(within(panel()).getByText('Cell Bank')).toBeVisible();
-    expect(fake.marker('Cell Bank').look).toBe('selected');
+    expect(within(panel()).getByText('Hospital')).toBeVisible();
+    expect(fake.marker('Hospital').look).toBe('selected');
   });
 });
 
@@ -413,15 +418,15 @@ describe('Projects map search (AC-9.3, AC-9.9)', () => {
     await show();
     const user = await searchFor('cell');
 
-    await user.click(screen.getByRole('option', { name: /Cell Bank/ }));
+    await user.click(screen.getByRole('option', { name: /Hospital/ }));
 
-    expect(within(panel()).getByText('Cell Bank')).toBeVisible();
-    expect(fake.marker('Cell Bank').look).toBe('selected');
+    expect(within(panel()).getByText('Hospital')).toBeVisible();
+    expect(fake.marker('Hospital').look).toBe('selected');
     // With no size in the test DOM, nothing covers the map, so the marker lands in the middle.
     expect(fake.map().center?.lat).toBeCloseTo(35, 9);
     expect(fake.map().center?.lng).toBeCloseTo(-90, 9);
     // Google gets plain coordinates, without the geopoint's `_type`.
-    expect(fake.marker('Cell Bank').position).toEqual({ lat: 35, lng: -90 });
+    expect(fake.marker('Hospital').position).toEqual({ lat: 35, lng: -90 });
   });
 
   // A browser runs React's update between listeners for a real click, so the list is gone
@@ -430,8 +435,8 @@ describe('Projects map search (AC-9.3, AC-9.9)', () => {
     await show();
     await searchFor('cell');
     const row = within(
-      screen.getByRole('option', { name: /Cell Bank/ }),
-    ).getByText('Cell Bank');
+      screen.getByRole('option', { name: /Hospital/ }),
+    ).getByText('Hospital');
     const flush = () => flushSync(() => {});
     document.body.addEventListener('click', flush, { once: true });
 
@@ -439,23 +444,23 @@ describe('Projects map search (AC-9.3, AC-9.9)', () => {
     expect(row.isConnected).toBe(false);
 
     await waitFor(() =>
-      expect(within(panel()).getByText('Cell Bank')).toBeVisible(),
+      expect(within(panel()).getByText('Hospital')).toBeVisible(),
     );
-    expect(fake.marker('Cell Bank').look).toBe('selected');
+    expect(fake.marker('Hospital').look).toBe('selected');
   });
 
   it('clears a legend filter that hides the picked project', async () => {
     await show();
     const user = userEvent.setup();
     await user.click(legendEntry('Solar'));
-    expect(fake.marker('Cell Bank').look).toBe('hidden');
+    expect(fake.marker('Hospital').look).toBe('hidden');
 
     await searchFor('cell');
-    await user.click(screen.getByRole('option', { name: /Cell Bank/ }));
+    await user.click(screen.getByRole('option', { name: /Hospital/ }));
 
     expect(legendEntry('Solar')).toHaveAttribute('aria-pressed', 'false');
-    expect(fake.marker('Cell Bank').look).toBe('selected');
-    expect(fake.marker('Sun Farm').look).toBe('dimmed');
+    expect(fake.marker('Hospital').look).toBe('selected');
+    expect(fake.marker('School District').look).toBe('dimmed');
   });
 
   it('still selects a searched project when Google Maps fails to load', async () => {
@@ -464,9 +469,9 @@ describe('Projects map search (AC-9.3, AC-9.9)', () => {
     render(<Projects page={{ id: 'projects' }} casestudies={casestudies} />);
     const user = await searchFor('sun');
 
-    await user.click(screen.getByRole('option', { name: /Sun Farm/ }));
+    await user.click(screen.getByRole('option', { name: /School District/ }));
 
-    expect(within(panel()).getByText('Sun Farm')).toBeVisible();
+    expect(within(panel()).getByText('School District')).toBeVisible();
   });
 
   it('counts a project under the state its pin falls in, as the shading does', async () => {
@@ -505,7 +510,7 @@ describe('Projects map search (AC-9.3, AC-9.9)', () => {
   it('sends no request to Sanity, only the outlines file', async () => {
     await show();
     const user = await searchFor('farm');
-    await user.click(screen.getByRole('option', { name: /Sun Farm/ }));
+    await user.click(screen.getByRole('option', { name: /School District/ }));
 
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
       STATE_OUTLINES_URL,
@@ -516,7 +521,7 @@ describe('Projects map search (AC-9.3, AC-9.9)', () => {
 describe('Projects map Escape with the search (AC-9.7)', () => {
   it('keeps the selection on an Escape that the search already handled', async () => {
     await show();
-    act(() => fake.marker('Cell Bank').pick());
+    act(() => fake.marker('Hospital').pick());
 
     const handled = new KeyboardEvent('keydown', {
       key: 'Escape',
@@ -526,12 +531,12 @@ describe('Projects map Escape with the search (AC-9.7)', () => {
     act(() => {
       document.dispatchEvent(handled);
     });
-    expect(within(panel()).getByText('Cell Bank')).toBeVisible();
+    expect(within(panel()).getByText('Hospital')).toBeVisible();
 
     act(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
-    expect(within(panel()).queryByText('Cell Bank')).toBeNull();
+    expect(within(panel()).queryByText('Hospital')).toBeNull();
   });
 });
 
@@ -561,17 +566,17 @@ describe('Projects map category preview', () => {
     onScreen();
 
     // The test map has Solar and Battery projects, so the preview shows those two.
-    expect(fake.marker('Sun Farm').map).toBe(fake.map());
-    expect(fake.marker('Isle Array').map).toBe(fake.map());
-    expect(fake.marker('Cell Bank').map).toBeNull();
+    expect(fake.marker('School District').map).toBe(fake.map());
+    expect(fake.marker('University').map).toBe(fake.map());
+    expect(fake.marker('Hospital').map).toBeNull();
     expect(legendEntry('Solar')).toHaveAttribute('data-look', 'filter');
     // The preview is a look. No entry is pressed, and the panel stays at rest.
     expect(legendEntry('Solar')).toHaveAttribute('aria-pressed', 'false');
     expect(panel()).toHaveAttribute('data-view', 'resting');
 
     step();
-    expect(fake.marker('Cell Bank').map).toBe(fake.map());
-    expect(fake.marker('Sun Farm').map).toBeNull();
+    expect(fake.marker('Hospital').map).toBe(fake.map());
+    expect(fake.marker('School District').map).toBeNull();
     expect(legendEntry('Battery')).toHaveAttribute('data-look', 'filter');
 
     // It goes round again, until its last pass ends.
@@ -603,8 +608,8 @@ describe('Projects map category preview', () => {
 
     expect(legendEntry('Battery')).toHaveAttribute('data-look', 'filter');
     expect(legendEntry('Solar')).toHaveAttribute('data-look', 'faded');
-    expect(fake.marker('Cell Bank').map).toBe(fake.map());
-    expect(fake.marker('Sun Farm').map).toBeNull();
+    expect(fake.marker('Hospital').map).toBe(fake.map());
+    expect(fake.marker('School District').map).toBeNull();
   });
 
   it('ends when the visitor picks a marker, and shows the pick', async () => {
@@ -614,19 +619,19 @@ describe('Projects map category preview', () => {
       fireEvent.pointerDown(fake.map().element);
     });
     // The look holds through the press, so the click lands on the marker the visitor saw.
-    expect(fake.marker('Cell Bank').map).toBeNull();
+    expect(fake.marker('Hospital').map).toBeNull();
 
     act(() => {
       fireEvent.pointerUp(window);
-      fake.marker('Sun Farm').pick();
+      fake.marker('School District').pick();
     });
     act(() => {
       vi.advanceTimersByTime(0);
     });
 
-    expect(fake.marker('Sun Farm').look).toBe('selected');
-    expect(fake.marker('Cell Bank').map).toBe(fake.map());
-    expect(within(panel()).getByText('Sun Farm')).toBeVisible();
+    expect(fake.marker('School District').look).toBe('selected');
+    expect(fake.marker('Hospital').map).toBe(fake.map());
+    expect(within(panel()).getByText('School District')).toBeVisible();
   });
 });
 
