@@ -19,7 +19,7 @@ import {
 } from './camera';
 import { isPlotted, labelOf, type MapProject } from './display';
 import { insetOutlines, toInset } from './inset';
-import { boundsOf, type StateOutlines } from './outlines';
+import { boundsOf, type CountyLines, type StateOutlines } from './outlines';
 import { markerLook, type PickedProject, type Selection } from './selection';
 import { countByState, SHADES, shadeFor } from './shading';
 
@@ -37,6 +37,8 @@ export interface MapLayerOptions {
   onClickMap: () => void;
   /** How far the search, panel, key, and legend reach over each edge of the map, in pixels. */
   padding: () => Padding;
+  /** Called the first time the map zooms in far enough to show the county lines (NFR-008). */
+  loadCountyLines: () => Promise<CountyLines>;
 }
 
 /**
@@ -71,6 +73,12 @@ const STATE_MAX_ZOOM = 9;
 /** How long a search pick's flight takes. */
 const FLIGHT_MS = 1200;
 
+/**
+ * County lines show from this many zoom levels past the first view, about twice its scale, where a
+ * picked state lands (D-58).
+ */
+const COUNTY_ZOOM = 1;
+
 /** The first view (AC-2.10). The Hawaii inset sits inside it (D-55). */
 export const LOWER_48: google.maps.LatLngBoundsLiteral = {
   south: 24.4,
@@ -103,8 +111,14 @@ const SURROUND = '#ffffff';
  */
 export const BASE_LAND = '#6884A7';
 
+/**
+ * County lines draw in a blue darker than every shade, so they show on the lightest state too.
+ * The state borders stay white, so the two kinds of line never look alike (D-58).
+ */
+const COUNTY_COLOR = '#2F4A6D';
+
 /** The inset's frame takes the darkest shade's blue, as a thin line on the white surround. */
-const FRAME_COLOR = SHADES[0].color;
+const FRAME_COLOR = SHADES[0];
 
 /** Whether two cameras match, give or take rounding in Google's own copy. */
 const sameCamera = (a: Camera, b: Camera | null) =>
@@ -127,7 +141,14 @@ const DOT_CLASSES =
 export function createMapLayer(
   element: HTMLElement,
   { Map, AdvancedMarkerElement }: MapsLibraries,
-  { projects, outlines, onPickMarker, onClickMap, padding }: MapLayerOptions,
+  {
+    projects,
+    outlines,
+    onPickMarker,
+    onClickMap,
+    padding,
+    loadCountyLines,
+  }: MapLayerOptions,
 ): MapLayer {
   const map = new Map(element, {
     mapId: MAP_ID,
@@ -210,8 +231,44 @@ export function createMapLayer(
 
   // The map draws Hawaii in its inset. Counts and search still use the real outlines (D-55).
   const drawn = outlines && insetOutlines(outlines);
-  if (outlines && drawn)
-    drawOutlines(map, drawn, countByState(outlines, projects));
+  const shading =
+    outlines && drawn
+      ? drawOutlines(map, drawn, countByState(outlines, projects))
+      : null;
+  // Hawaii's pins move only into an inset that the map drew. Without one, they stay at home.
+  const drawnAt =
+    drawn && drawn !== outlines
+      ? toInset
+      : (point: google.maps.LatLngLiteral) => point;
+
+  // The county lines load the first time they show. A failed load waits until the camera stops,
+  // then tries again at the next zoom. So a flight or a pinch tries at most once, not every frame.
+  let counties: 'waiting' | 'loading' | 'failed' | 'drawn' = 'waiting';
+  let destroyed = false;
+  const showCounties = () => {
+    const zoom = map.getZoom();
+    if (!shading || zoom === undefined) return;
+    const shown = zoom >= firstView().zoom + COUNTY_ZOOM;
+    if (counties === 'drawn') shading.showCounties(shown);
+    if (!shown || counties !== 'waiting') return;
+    counties = 'loading';
+    loadCountyLines().then(
+      (lines) => {
+        if (destroyed) return;
+        map.data.addGeoJson(lines);
+        counties = 'drawn';
+        showCounties();
+      },
+      (error: unknown) => {
+        console.error('The county lines failed to load:', error);
+        counties = 'failed';
+      },
+    );
+  };
+  const zooms = map.addListener('zoom_changed', showCounties);
+  const settles = map.addListener('idle', () => {
+    if (counties === 'failed') counties = 'waiting';
+  });
 
   const markers = projects.filter(isPlotted).flatMap((project) => {
     const category = categoryOf(project);
@@ -220,7 +277,7 @@ export function createMapLayer(
     const { lead, category: named, place } = labelOf(project);
     // Google gets plain coordinates, without Sanity's `_type` on a geopoint. A pin in Hawaii
     // moves into the inset (D-55).
-    const position = toInset({
+    const position = drawnAt({
       lat: project.location.lat,
       lng: project.location.lng,
     });
@@ -280,7 +337,7 @@ export function createMapLayer(
       }
       const point =
         target.kind === 'point'
-          ? toInset(target.point)
+          ? drawnAt(target.point)
           : markers.find(({ picked }) => picked.id === target.id)?.position;
       if (!point) return;
       const zoom = zoomForSpan(
@@ -293,21 +350,28 @@ export function createMapLayer(
       fly({ center: centerFor(point, zoom, padding()), zoom });
     },
     destroy() {
+      destroyed = true;
       stopFlight();
       resizes?.disconnect();
       drags.remove();
       clicks.remove();
+      zooms.remove();
+      settles.remove();
       for (const { marker } of markers) marker.map = null;
     },
   };
 }
 
-/** The mask draws lowest. Hawaii's inset draws over it, and the inset's frame over both. */
-const Z = { mask: 0, state: 1, frame: 2 } as const;
+/**
+ * The mask draws lowest. The states and Hawaii's inset draw over it, the county lines over the
+ * states, and the inset's frame over everything.
+ */
+const Z = { mask: 0, state: 1, county: 2, frame: 3 } as const;
 
 /**
  * `counts` come from the real outlines and never see a legend filter, so the shading stays fixed
- * (AC-2.2).
+ * (AC-2.2). The busiest state sets the scale (D-57). `showCounties` shows or hides the county
+ * lines once they are in the data layer.
  */
 function drawOutlines(
   map: google.maps.Map,
@@ -315,8 +379,21 @@ function drawOutlines(
   counts: ReadonlyMap<string, number>,
 ) {
   map.data.addGeoJson(drawn);
+  const most = Math.max(0, ...counts.values());
+  let countiesShown = false;
   // `clickable: false` lets a click on a state or the mask reach the map and clear the selection.
-  map.data.setStyle((feature) => {
+  const style = (
+    feature: google.maps.Data.Feature,
+  ): google.maps.Data.StyleOptions => {
+    if (feature.getProperty('county') === true)
+      return {
+        visible: countiesShown,
+        strokeColor: COUNTY_COLOR,
+        strokeOpacity: 0.35,
+        strokeWeight: 0.5,
+        clickable: false,
+        zIndex: Z.county,
+      };
     if (feature.getProperty('mask') === true)
       return {
         fillColor: SURROUND,
@@ -337,6 +414,7 @@ function drawOutlines(
     const name = feature.getProperty('name');
     const shade = shadeFor(
       typeof name === 'string' ? (counts.get(name) ?? 0) : 0,
+      most,
     );
     // A state with no projects shows the Map ID's base land. The inset has none under it.
     const fill =
@@ -350,5 +428,14 @@ function drawOutlines(
       clickable: false,
       zIndex: Z.state,
     };
-  });
+  };
+  map.data.setStyle(style);
+  return {
+    showCounties(shown: boolean) {
+      if (shown === countiesShown) return;
+      countiesShown = shown;
+      // A new function makes Google style every feature again.
+      map.data.setStyle((feature) => style(feature));
+    },
+  };
 }

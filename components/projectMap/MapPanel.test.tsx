@@ -118,7 +118,12 @@ describe('MapPanel project view (AC-2.4)', () => {
     render(
       <MapPanel
         view={picked}
-        project={{ ...newton, financingAmount: null, sizeMw: null }}
+        project={{
+          ...newton,
+          financingAmount: null,
+          size: null,
+          sizeMw: null,
+        }}
         copy={copy}
       />,
     );

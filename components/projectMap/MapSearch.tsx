@@ -361,9 +361,14 @@ export default function MapSearch({
                     <span className="block font-semibold text-blue">
                       {option.result.label.lead}
                     </span>
-                    {/* The category shows as words too, never by color alone. */}
+                    {/* The category shows as words too, never by color alone. The financing
+                        tells apart rows that share a label (D-59). */}
                     <span className="block text-xs">
-                      {[option.result.label.category, option.result.label.place]
+                      {[
+                        option.result.label.category,
+                        option.result.label.place,
+                        option.result.financing,
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>

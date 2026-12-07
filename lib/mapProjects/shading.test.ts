@@ -4,45 +4,59 @@ import type { MapProject } from './display';
 import type { StateOutlines } from './outlines';
 import { countByState, SHADES, shadeFor } from './shading';
 
-const shade = (count: number) => {
-  const color = shadeFor(count);
-  if (!color) throw new Error(`${count} projects got no shade.`);
+const shade = (count: number, most: number) => {
+  const color = shadeFor(count, most);
+  if (!color) throw new Error(`${count} of ${most} projects got no shade.`);
   return color;
 };
 
-describe('shadeFor (AC-2.2, D-3)', () => {
+const LIGHTEST = SHADES[SHADES.length - 1];
+
+describe('shadeFor (AC-2.2, D-57)', () => {
   it('gives no shade to a state with no projects, so it keeps the base fill', () => {
-    expect(shadeFor(0)).toBeNull();
+    expect(shadeFor(0, 76)).toBeNull();
+    expect(shadeFor(0, 0)).toBeNull();
   });
 
-  it('starts a new shade at 1, 5, 10, 20, 40, and 70 projects', () => {
-    expect(SHADES.map((step) => step.from)).toEqual([1, 5, 10, 20, 40, 70]);
-    for (const [i, step] of SHADES.entries()) {
-      expect(shadeFor(step.from)).toBe(step.color);
-      if (i > 0) expect(shadeFor(step.from - 1)).toBe(SHADES[i - 1].color);
+  it('gives the busiest state the lightest shade, whatever its count', () => {
+    for (const most of [1, 2, 7, 76, 100, 400]) {
+      expect(shadeFor(most, most)).toBe(LIGHTEST);
+      if (most > 1) expect(shadeFor(most - 1, most)).not.toBe(LIGHTEST);
     }
   });
 
+  it("splits today's range on a log scale, so the steps start at 1, 3, 6, 14, 32, and 76", () => {
+    const starts = [1, 3, 6, 14, 32, 76];
+    for (const [i, start] of starts.entries()) {
+      expect(shadeFor(start, 76)).toBe(SHADES[i]);
+      if (i > 0) expect(shadeFor(start - 1, 76)).toBe(SHADES[i - 1]);
+    }
+    // Arkansas's 43 take the second-lightest shade (AC-2.2).
+    expect(shadeFor(43, 76)).toBe(SHADES[4]);
+  });
+
+  it('starts a step exactly at a whole power of the top count', () => {
+    // 3 to the fifth is 243, so 3, 9, 27, and 81 each start a step. Rounding must not drop them.
+    expect([1, 3, 9, 27, 81, 243].map((count) => shadeFor(count, 243))).toEqual(
+      [...SHADES],
+    );
+    expect(shadeFor(2, 32)).toBe(SHADES[1]);
+  });
+
   it('never makes a state darker than a state with fewer projects', () => {
-    for (let count = 1; count < 150; count++) {
-      expect(luminance(shade(count + 1))).toBeGreaterThanOrEqual(
-        luminance(shade(count)),
-      );
+    for (const most of [1, 2, 5, 13, 76, 150]) {
+      for (let count = 1; count < most; count++) {
+        expect(luminance(shade(count + 1, most))).toBeGreaterThanOrEqual(
+          luminance(shade(count, most)),
+        );
+      }
     }
   });
 
   it('gives each step a lighter shade than the step before', () => {
     for (let i = 1; i < SHADES.length; i++) {
-      expect(luminance(SHADES[i].color)).toBeGreaterThan(
-        luminance(SHADES[i - 1].color),
-      );
+      expect(luminance(SHADES[i])).toBeGreaterThan(luminance(SHADES[i - 1]));
     }
-  });
-
-  it('uses the lightest shade above 100 projects', () => {
-    const lightest = SHADES[SHADES.length - 1].color;
-    expect(shadeFor(101)).toBe(lightest);
-    expect(shadeFor(1000)).toBe(lightest);
   });
 });
 

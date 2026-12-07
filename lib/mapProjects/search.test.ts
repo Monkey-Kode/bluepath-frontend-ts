@@ -31,6 +31,8 @@ const project = (
 const FORD = project('ford', {
   plantName: 'Ford Motor Company',
   entity: ['Commercial Building'],
+  financingAmount: 1250000,
+  size: 999,
   address: '1 American Rd, Dearborn, MI 48126',
   state: 'Michigan',
   location: { lat: 42.31, lng: -83.21 },
@@ -45,6 +47,7 @@ const PHOENIX = project('phoenix', {
   address: '6308 W Campbell Ave, Phoenix, Arizona 85033',
   state: 'Arizona',
   projectType: 'Energy Efficiency',
+  size: 3394612,
   location: { lat: 33.5, lng: -112.2 },
 });
 const HIDDEN = project('hidden', {
@@ -123,14 +126,16 @@ describe('plain search (AC-9.2)', () => {
     ]);
   });
 
-  it("gives each row the panel's lead, its category, and its place, with no name (D-56)", () => {
+  it("gives each row the panel's lead, category, place, and financing, with no name (D-56, D-59)", () => {
     expect(matchProjects(ALL, 'cartwright')).toEqual([
       {
         id: 'phoenix',
         category: 'energyEfficiency',
         label: { lead: 'Energy Efficiency', category: null, place: 'Arizona' },
+        financing: '$3,394,612',
       },
     ]);
+    // BlueIQ's Financing Amount wins over the website's Size ($).
     expect(matchProjects(ALL, 'ford motor')).toEqual([
       {
         id: 'ford',
@@ -140,7 +145,31 @@ describe('plain search (AC-9.2)', () => {
           category: 'Solar',
           place: 'Michigan',
         },
+        financing: '$1,250,000',
       },
+    ]);
+    expect(matchProjects(ALL, 'stanford')[0].financing).toBeNull();
+  });
+
+  it('tells apart rows that share an entity and a place by their financing (D-59)', () => {
+    const courthouse = (id: string, size: number) =>
+      project(id, {
+        title: `${id} Courthouse`,
+        entity: ['Courthouse'],
+        state: 'CA',
+        size,
+      });
+    const rows = matchProjects(
+      [courthouse('fresno', 3394612), courthouse('torrance', 1618351)],
+      'courthouse',
+    );
+    expect(rows.map(({ label }) => label)).toEqual([
+      { lead: 'Courthouse', category: 'Solar', place: 'California' },
+      { lead: 'Courthouse', category: 'Solar', place: 'California' },
+    ]);
+    expect(rows.map(({ financing }) => financing).sort()).toEqual([
+      '$1,618,351',
+      '$3,394,612',
     ]);
   });
 

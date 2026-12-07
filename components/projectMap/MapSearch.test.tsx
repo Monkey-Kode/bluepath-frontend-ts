@@ -137,6 +137,30 @@ describe('MapSearch: names and places (AC-9.2, AC-9.6)', () => {
     expect(options()).toEqual(['School DistrictEnergy Efficiency · Arizona']);
   });
 
+  it("ends a row with the project's financing, to tell similar rows apart (D-59)", async () => {
+    const { user, box } = renderSearch([
+      project('fresno', {
+        title: 'Fresno Courthouse',
+        entity: ['Courthouse'],
+        state: 'CA',
+        size: 3394612,
+        location: { lat: 36.74, lng: -119.79 },
+      }),
+      project('torrance', {
+        title: 'Torrance Courthouse',
+        entity: ['Courthouse'],
+        state: 'CA',
+        financingAmount: 1618351,
+        location: { lat: 33.84, lng: -118.34 },
+      }),
+    ]);
+    await user.type(box, 'courthouse');
+    expect([...options()].sort()).toEqual([
+      'CourthouseSolar · California · $1,618,351',
+      'CourthouseSolar · California · $3,394,612',
+    ]);
+  });
+
   it('leads a row with the category when the project has no entity type', async () => {
     const { user, box } = renderSearch([
       project('plain', {

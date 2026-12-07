@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { flushSync } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  COUNTY_LINES_URL,
   type StateOutlines,
   STATE_OUTLINES_URL,
 } from '@/lib/mapProjects/outlines';
@@ -507,14 +508,18 @@ describe('Projects map search (AC-9.3, AC-9.9)', () => {
     );
   });
 
-  it('sends no request to Sanity, only the outlines file', async () => {
+  it('sends no request to Sanity, only the map files', async () => {
     await show();
     const user = await searchFor('farm');
     await user.click(screen.getByRole('option', { name: /School District/ }));
 
-    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
-      STATE_OUTLINES_URL,
-    ]);
+    // The pick zooms in far enough to load the county lines (AC-2.15).
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+        STATE_OUTLINES_URL,
+        COUNTY_LINES_URL,
+      ]),
+    );
   });
 });
 

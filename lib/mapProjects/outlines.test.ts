@@ -1,15 +1,18 @@
 // @vitest-environment node
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { STATE_ABBREVIATIONS } from '@/utils/extractState';
 import {
   boundsOf,
+  type CountyLines,
   contains,
   MAP_STATES,
   type StateOutlines,
   stateAt,
 } from './outlines';
+import { LOWER_48 } from './mapLayer';
 
 const ASSET = fileURLToPath(
   new URL('../../public/maps/us-states.geojson', import.meta.url),
@@ -148,6 +151,47 @@ describe('the state outlines asset (AC-2.2, NFR-003)', () => {
     ['Honolulu', 21.307, -157.858],
   ])('leaves %s unmasked', (_, lat, lng) => {
     expect(contains(mask(), { lat, lng })).toBe(false);
+  });
+});
+
+describe('the county lines asset (AC-2.15, NFR-008, D-58)', () => {
+  const COUNTIES = fileURLToPath(
+    new URL('../../public/maps/us-county-lines.geojson', import.meta.url),
+  );
+  const file = readFileSync(COUNTIES);
+  const lines: CountyLines = JSON.parse(file.toString('utf8'));
+  const points = lines.features.flatMap((f) => f.geometry.coordinates.flat());
+
+  it('transfers in under 100 KB compressed', () => {
+    expect(gzipSync(file, { level: 9 }).length).toBeLessThan(100_000);
+  });
+
+  it('holds the lines as one feature that the map styles as county lines', () => {
+    expect(lines.features).toHaveLength(1);
+    expect(lines.features[0].properties).toEqual({ county: true });
+    expect(lines.features[0].geometry.type).toBe('MultiLineString');
+    expect(points.length).toBeGreaterThan(1000);
+  });
+
+  it("stays in the map's lower-48 box, with no lines for Alaska or the Hawaii inset", () => {
+    for (const [lng, lat] of points) {
+      expect(lat).toBeGreaterThanOrEqual(LOWER_48.south);
+      expect(lat).toBeLessThanOrEqual(LOWER_48.north);
+      expect(lng).toBeGreaterThanOrEqual(LOWER_48.west);
+      expect(lng).toBeLessThanOrEqual(LOWER_48.east);
+    }
+  });
+
+  it('leaves out the borders between states, which the state outlines draw', () => {
+    // Kansas and Nebraska meet along 40° N. County lines end at that border but never run along it.
+    const onBorder = ([lng, lat]: readonly number[]) =>
+      Math.abs(lat - 40) < 0.002 && lng > -101.3 && lng < -95.4;
+    const alongBorder = lines.features[0].geometry.coordinates.filter((line) =>
+      line.some(
+        (point, i) => i > 0 && onBorder(point) && onBorder(line[i - 1]),
+      ),
+    );
+    expect(alongBorder).toEqual([]);
   });
 });
 
