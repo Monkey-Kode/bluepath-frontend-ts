@@ -55,8 +55,9 @@ export class FakeMap {
     this.center = center;
   }
 
+  /** Changes the zoom and fires `zoom_changed`, as Google does. */
   setZoom(zoom: number) {
-    this.zoom = zoom;
+    this.zoomTo(zoom);
   }
 
   getCenter() {
@@ -72,7 +73,13 @@ export class FakeMap {
   moveCamera({ center, zoom }: google.maps.CameraOptions) {
     this.cameraMoves += 1;
     if (center) this.center = center as google.maps.LatLngLiteral;
-    if (zoom !== undefined && zoom !== null) this.zoom = zoom;
+    if (zoom !== undefined && zoom !== null) this.zoomTo(zoom);
+  }
+
+  private zoomTo(zoom: number) {
+    const changed = zoom !== this.zoom;
+    this.zoom = zoom;
+    if (changed) this.trigger('zoom_changed');
   }
 
   /** Fires a map event, as Google does for a click, a drag, or a zoom. */

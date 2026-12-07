@@ -156,8 +156,9 @@ describe('labelOf (AC-2.8, AC-9.2, D-56)', () => {
   });
 });
 
-describe('panelOf (AC-2.4, G2, D-56)', () => {
-  // Status and the website's old Technologies, Financing, and Size ($) stay off.
+describe('panelOf (AC-2.4, G2, D-56, D-59)', () => {
+  // Status and the website's old Technologies and Financing Type stay off. Financing prefers
+  // BlueIQ's amount to the website's Size ($).
   it("leads with the entity type, then shows BlueIQ's fields in order", () => {
     expect(panelOf(project)).toEqual({
       lead: 'K-12',
@@ -212,6 +213,15 @@ describe('panelOf (AC-2.4, G2, D-56)', () => {
     ]);
   });
 
+  it("shows the website's Size ($) as Financing when BlueIQ sends no amount (D-59)", () => {
+    for (const financingAmount of [null, undefined]) {
+      expect(panelOf({ ...project, financingAmount }).fields).toContainEqual({
+        label: 'Financing',
+        value: '$1,234,567',
+      });
+    }
+  });
+
   it('writes large sizes and cents in full', () => {
     const { fields } = panelOf({
       ...project,
@@ -232,6 +242,7 @@ describe('panelOf (AC-2.4, G2, D-56)', () => {
         state: ' ',
         sizeMw: null,
         financingAmount: undefined,
+        size: null,
       }).fields,
     ).toEqual([{ label: 'Category', value: 'Solar' }]);
   });

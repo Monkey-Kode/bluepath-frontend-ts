@@ -25,6 +25,7 @@ import {
   type MapLayer,
 } from '@/lib/mapProjects/mapLayer';
 import {
+  loadCountyLines,
   loadStateOutlines,
   type StateOutlines,
 } from '@/lib/mapProjects/outlines';
@@ -110,6 +111,7 @@ function Projects({
             overlayRef.current
               ? overlayPadding(element, overlayRef.current)
               : NO_PADDING,
+          loadCountyLines,
         });
         setLayer(created);
       })

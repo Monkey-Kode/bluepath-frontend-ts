@@ -25,6 +25,7 @@ export interface MapProject {
   state?: Text;
   entity?: List;
   financing?: List;
+  /** Dollars, from the old website. */
   size?: number | null;
   technologies?: List;
   /** Megawatts DC, from BlueIQ's daily file. */
@@ -137,18 +138,28 @@ export function labelOf(project: MapProject): ProjectLabel {
 }
 
 /**
+ * BlueIQ's Financing Amount, else the website's Size ($), in dollars (D-59). BlueIQ hasn't sent
+ * amounts yet, so most projects show their Size ($). Null when the project has neither.
+ */
+export function financingOf(
+  project: Pick<MapProject, 'financingAmount' | 'size'>,
+) {
+  const amount = numberOf(project.financingAmount) ?? numberOf(project.size);
+  return amount === null ? null : dollars(amount);
+}
+
+/**
  * What the panel shows for a picked marker (AC-2.4). After the category and location, it shows
- * the fields from BlueIQ's daily file, each only when filled (G2, G3).
+ * the Technology / Project Type, the financing, and the size, each only when filled (G2, G3).
  */
 export function panelOf(project: MapProject): ProjectPanel {
   const { lead, category, place } = labelOf(project);
   const sizeMw = numberOf(project.sizeMw);
-  const financingAmount = numberOf(project.financingAmount);
   const fields: [string, string | null][] = [
     ['Category', category],
     ['Location', place],
     ['Technology / Project Type', clean(project.projectType)],
-    ['Financing', financingAmount === null ? null : dollars(financingAmount)],
+    ['Financing', financingOf(project)],
     ['Size', sizeMw === null ? null : `${megawatts.format(sizeMw)} MWdc`],
   ];
   return {

@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
 import { CATEGORY_BY_KEY } from '@/lib/categories';
 import { MAP_ID } from '@/lib/mapsLoader';
 import { fakeMaps } from '@/test/fakeMaps';
@@ -12,9 +20,9 @@ import {
   STATE_SPAN,
   ZIP_SPAN,
 } from './mapLayer';
-import type { StateOutlines } from './outlines';
+import type { CountyLines, StateOutlines } from './outlines';
 import { idle } from './selection';
-import { shadeFor } from './shading';
+import { SHADES, shadeFor } from './shading';
 
 const plotted: LayerProject[] = [
   {
@@ -116,6 +124,25 @@ const outlines = {
   ],
 } satisfies StateOutlines;
 
+const countyLines = {
+  type: 'FeatureCollection',
+  features: [
+    {
+      type: 'Feature',
+      properties: { county: true },
+      geometry: {
+        type: 'MultiLineString',
+        coordinates: [
+          [
+            [-100, 35],
+            [-100, 45],
+          ],
+        ],
+      },
+    },
+  ],
+} satisfies CountyLines;
+
 /** Handles bounds that cross the antimeridian, where west is greater than east. */
 const holds = (
   bounds: google.maps.LatLngBoundsLiteral,
@@ -144,6 +171,7 @@ let fake: ReturnType<typeof fakeMaps>;
 let element: HTMLElement;
 const onPickMarker = vi.fn();
 const onClickMap = vi.fn();
+let loadCountyLines: Mock<() => Promise<CountyLines>>;
 
 /** The search covers the top, and the key and the legend cover the bottom, with no panel shown. */
 const OPEN: Padding = { top: 120, right: 16, bottom: 110, left: 16 };
@@ -166,6 +194,7 @@ const create = (
     onPickMarker,
     onClickMap,
     padding: () => padding,
+    loadCountyLines,
   });
 
 function resizeTo(width: number, height: number) {
@@ -229,6 +258,7 @@ beforeEach(() => {
   resize = null;
   onPickMarker.mockReset();
   onClickMap.mockReset();
+  loadCountyLines = vi.fn(async () => countyLines);
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query === '(prefers-reduced-motion: reduce)' && reduceMotion,
   }));
@@ -521,9 +551,24 @@ describe('outlines and mask (AC-2.1, AC-2.2)', () => {
     // The school district is the one plotted project in Westland. The hidden, inactive, and
     // uncategorized projects there don't count.
     expect(fake.map().data.styleOf({ name: 'Westland' })).toMatchObject({
-      fillColor: shadeFor(1),
+      fillColor: shadeFor(1, 1),
       fillOpacity: 1,
     });
+  });
+
+  it('scales the shades to the busiest state (D-57)', () => {
+    const { location } = plotted[0];
+    create([
+      ...plotted,
+      { id: 'sun-2', entity: ['City'], projectType: 'Solar', location },
+      { id: 'sun-3', entity: ['City'], projectType: 'Solar', location },
+    ]);
+    const { data } = fake.map();
+    // Westland's 3 projects make it the busiest state, so Hawaii's 1 takes the darkest shade.
+    expect(data.styleOf({ name: 'Westland' }).fillColor).toBe(SHADES[5]);
+    expect(data.styleOf({ name: 'Hawaii', inset: true }).fillColor).toBe(
+      SHADES[0],
+    );
   });
 
   it('leaves a state with no projects unfilled, so the base land shows', () => {
@@ -577,7 +622,7 @@ describe('the Hawaii inset (AC-2.10, D-55)', () => {
     create();
     expect(
       fake.map().data.styleOf({ name: 'Hawaii', inset: true }),
-    ).toMatchObject({ fillColor: shadeFor(1), fillOpacity: 1 });
+    ).toMatchObject({ fillColor: shadeFor(1, 1), fillOpacity: 1 });
   });
 
   // The inset sits over the white mask, so a clear fill would hide it.
@@ -607,6 +652,30 @@ describe('the Hawaii inset (AC-2.10, D-55)', () => {
     expect(inOpenArea(toInset(places.hilo))).toBe(true);
   });
 
+  it("leaves Hawaii's markers at their pins when the map draws no inset", () => {
+    const noHawaii = {
+      ...outlines,
+      features: outlines.features.filter(
+        ({ properties }) =>
+          !('name' in properties && properties.name === 'Hawaii'),
+      ),
+    };
+    for (const withOutlines of [null, noHawaii]) {
+      fake = fakeMaps();
+      create(plotted, withOutlines);
+      expect(fake.marker('University').position).toEqual(places.honolulu);
+    }
+  });
+
+  it('centers a Hawaii ZIP at its real spot when the map draws no inset', () => {
+    reduceMotion = true;
+    const layer = create(plotted, null);
+    layer.focus({ kind: 'point', point: places.honolulu });
+    const landed = screenPoint(places.honolulu, camera(), size);
+    expect(landed.x).toBeCloseTo(openMiddle().x, 6);
+    expect(landed.y).toBeCloseTo(openMiddle().y, 6);
+  });
+
   it('centers a Hawaii ZIP in the inset', () => {
     reduceMotion = true;
     const layer = create();
@@ -616,6 +685,127 @@ describe('the Hawaii inset (AC-2.10, D-55)', () => {
     expect(landed.y).toBeCloseTo(openMiddle().y, 6);
     // The real spot, which the mask hides, sits far off screen.
     expect(inOpenArea(places.honolulu)).toBe(false);
+  });
+});
+
+describe('county lines (AC-2.15, NFR-008, D-58)', () => {
+  const zoomIn = (levels: number) => {
+    const first = camera().zoom;
+    fake.map().setZoom(first + levels);
+    return first;
+  };
+  const countyStyle = () => fake.map().data.styleOf({ county: true });
+
+  it('loads no county lines at the first view, even as it follows a resize', () => {
+    create();
+    resizeTo(1280, 720);
+    expect(loadCountyLines).not.toHaveBeenCalled();
+    expect(fake.map().data.added).toEqual([insetOutlines(outlines)]);
+  });
+
+  it("loads and shows the lines from twice the first view's scale", async () => {
+    create();
+    const first = zoomIn(0.9);
+    expect(loadCountyLines).not.toHaveBeenCalled();
+    fake.map().setZoom(first + 1);
+    expect(loadCountyLines).toHaveBeenCalledOnce();
+    await vi.waitFor(() =>
+      expect(fake.map().data.added).toContainEqual(countyLines),
+    );
+    expect(countyStyle().visible).toBe(true);
+  });
+
+  it('shows the lines after a state pick', async () => {
+    reduceMotion = true;
+    const layer = create();
+    layer.focus({ kind: 'state', name: 'Westland' });
+    await vi.waitFor(() => expect(countyStyle().visible).toBe(true));
+  });
+
+  it('hides the lines when the map zooms back out, and shows them again without a reload', async () => {
+    create();
+    const first = zoomIn(2);
+    await vi.waitFor(() => expect(countyStyle().visible).toBe(true));
+    fake.map().setZoom(first);
+    expect(countyStyle().visible).toBe(false);
+    fake.map().setZoom(first + 2);
+    expect(countyStyle().visible).toBe(true);
+    expect(loadCountyLines).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the map working when the lines fail to load, and tries again at the next zoom once the map settles', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    loadCountyLines.mockRejectedValueOnce(new Error('missing'));
+    create();
+    const first = zoomIn(2);
+    await vi.waitFor(() => expect(error).toHaveBeenCalledOnce());
+    expect(fake.map().data.added).toEqual([insetOutlines(outlines)]);
+    expect(countyStyle().visible).toBe(false);
+    fake.map().trigger('idle');
+    fake.map().setZoom(first + 3);
+    expect(loadCountyLines).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(countyStyle().visible).toBe(true));
+    error.mockRestore();
+  });
+
+  /** Runs a whole flight, one frame at a time, and lets any load settle after each frame. */
+  const flyFrame = async (time: number) => {
+    runFrames(time);
+    await new Promise((settled) => setTimeout(settled, 0));
+  };
+  const FLIGHT = [1000, 1100, 1200, 1300, 1400, 1500, 1600, 1800, 2500];
+
+  it('tries a failed load once in a flight, not at every frame', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    loadCountyLines.mockRejectedValue(new Error('offline'));
+    const layer = create();
+    layer.focus({ kind: 'state', name: 'Westland' });
+    for (const time of FLIGHT) await flyFrame(time);
+    expect(loadCountyLines).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledOnce();
+    error.mockRestore();
+  });
+
+  it('starts one load while the zoom keeps changing during it', async () => {
+    loadCountyLines.mockReturnValueOnce(new Promise(() => {}));
+    const layer = create();
+    layer.focus({ kind: 'state', name: 'Westland' });
+    for (const time of FLIGHT) await flyFrame(time);
+    expect(loadCountyLines).toHaveBeenCalledOnce();
+  });
+
+  it('draws the lines thinner and fainter than the state borders, over the shading, and never takes a click', () => {
+    create();
+    const { data } = fake.map();
+    const state = data.styleOf({ name: 'Westland' });
+    const county = countyStyle();
+    const frame = data.styleOf({ frame: true });
+    expect(county.strokeWeight ?? 0).toBeLessThan(state.strokeWeight ?? 0);
+    expect(county.strokeOpacity ?? 0).toBeLessThan(state.strokeOpacity ?? 0);
+    expect(county.zIndex ?? 0).toBeGreaterThan(state.zIndex ?? 0);
+    expect(county.zIndex ?? 0).toBeLessThan(frame.zIndex ?? 0);
+    expect(county.clickable).toBe(false);
+  });
+
+  it('loads no lines when the state outlines failed to load', () => {
+    create(plotted, null);
+    zoomIn(2);
+    expect(loadCountyLines).not.toHaveBeenCalled();
+  });
+
+  it('draws no lines that arrive after destroy', async () => {
+    let arrive: (lines: CountyLines) => void = () => {};
+    loadCountyLines.mockReturnValueOnce(
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+    );
+    const layer = create();
+    zoomIn(2);
+    layer.destroy();
+    arrive(countyLines);
+    await Promise.resolve();
+    expect(fake.map().data.added).toEqual([insetOutlines(outlines)]);
   });
 });
 

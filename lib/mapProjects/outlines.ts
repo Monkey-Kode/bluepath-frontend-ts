@@ -1,6 +1,8 @@
 /**
- * The state outlines and the mask outside the US (FR-003, D-2). The map loads them from
- * `STATE_OUTLINES_URL`. `scripts/build-state-outlines.md` records how the file is built.
+ * The state outlines and the mask outside the US (FR-003, D-2), and the county lines (AC-2.15,
+ * D-58). The map loads them from `STATE_OUTLINES_URL` and `COUNTY_LINES_URL`.
+ * `scripts/build-state-outlines.md` and `scripts/build-county-lines.md` record how the files are
+ * built.
  */
 import { STATE_ABBREVIATIONS } from '@/utils/extractState';
 
@@ -36,6 +38,21 @@ export interface StateOutlines {
 }
 
 export const STATE_OUTLINES_URL = '/maps/us-states.geojson';
+
+/** The borders between counties in the same state, as one feature that carries `county: true`. */
+export interface CountyLines {
+  readonly type: 'FeatureCollection';
+  readonly features: readonly {
+    readonly type: 'Feature';
+    readonly properties: { readonly county: true };
+    readonly geometry: {
+      readonly type: 'MultiLineString';
+      readonly coordinates: readonly Ring[];
+    };
+  }[];
+}
+
+export const COUNTY_LINES_URL = '/maps/us-county-lines.geojson';
 
 /**
  * The states on the map, by two-letter code: the 50 states and DC, less Alaska. The client left
@@ -119,12 +136,16 @@ export function boundsOf(
   return { west: west < -180 ? west + 360 : west, south, east, north };
 }
 
-/** Fetches the outlines file. It throws when the file is missing or unreadable. */
-export async function loadStateOutlines(): Promise<StateOutlines> {
-  const response = await fetch(STATE_OUTLINES_URL);
+/** Fetches a map file. It throws when the file is missing or unreadable. */
+async function loadMapFile<T>(url: string): Promise<T> {
+  const response = await fetch(url);
   if (!response.ok)
-    throw new Error(
-      `${STATE_OUTLINES_URL} answered with status ${response.status}.`,
-    );
-  return (await response.json()) as StateOutlines;
+    throw new Error(`${url} answered with status ${response.status}.`);
+  return (await response.json()) as T;
 }
+
+export const loadStateOutlines = () =>
+  loadMapFile<StateOutlines>(STATE_OUTLINES_URL);
+
+/** The map loads the county lines only once it zooms in far enough to show them (NFR-008). */
+export const loadCountyLines = () => loadMapFile<CountyLines>(COUNTY_LINES_URL);

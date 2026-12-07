@@ -8,6 +8,7 @@ import { stateName } from '@/utils/extractState';
 import {
   clean,
   displayName,
+  financingOf,
   isPlotted,
   labelOf,
   type MapProject,
@@ -32,6 +33,8 @@ export interface ProjectResult {
   category: CategoryKey;
   /** What the row shows. It never holds a name (D-56). */
   label: ProjectLabel;
+  /** The panel's Financing, which tells apart rows that share a label (D-59). */
+  financing: string | null;
   /** The distance from a searched ZIP. Only ZIP Code search sets it. */
   miles?: number;
 }
@@ -82,6 +85,7 @@ const resultOf = ({ project, category }: Plotted): ProjectResult => ({
   id: project.id,
   category,
   label: labelOf(project),
+  financing: financingOf(project),
 });
 
 /** A result with the name it hides, which only breaks ties. */

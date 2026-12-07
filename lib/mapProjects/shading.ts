@@ -1,26 +1,37 @@
 /**
  * State shading for the projects map (FR-003, AC-2.2). The map's states and the "Projects per
- * state" key both read `SHADES`, so they always agree.
+ * state" key both read `SHADES`, so they always agree. The shades scale to the busiest state (D-57).
  */
 import { isPlotted, type MapProject } from './display';
 import { type StateOutlines, stateAt } from './outlines';
 
 /**
- * The D-3 steps, darkest first. Each step starts at `from` projects and lasts until the next
- * step. The colors are sampled from the design's key in `.agents/specs/assets/bluepath-map.jpg`.
+ * The six shades, darkest first. The colors are sampled from the design's key in
+ * `.agents/specs/assets/bluepath-map.jpg`.
  */
 export const SHADES = [
-  { from: 1, color: '#6788B1' },
-  { from: 5, color: '#7899C2' },
-  { from: 10, color: '#8DABD1' },
-  { from: 20, color: '#A1BEDC' },
-  { from: 40, color: '#B2CEE6' },
-  { from: 70, color: '#C8DEF3' },
+  '#6788B1',
+  '#7899C2',
+  '#8DABD1',
+  '#A1BEDC',
+  '#B2CEE6',
+  '#C8DEF3',
 ] as const;
 
-/** The shade for a state's count. No projects gives null, so the state keeps the base fill. */
-export function shadeFor(count: number): string | null {
-  return SHADES.findLast((step) => count >= step.from)?.color ?? null;
+/** Keeps a count at an exact power of the top count from rounding down a step. */
+const ROUNDING = 1e-9;
+
+/**
+ * The shade for a state's count, against the busiest state's count (D-57). The steps split the
+ * range on a log scale, because most states have few projects. Only the busiest state reaches
+ * the lightest shade. No projects gives null, so the state keeps the base fill.
+ */
+export function shadeFor(count: number, most: number): string | null {
+  if (count < 1) return null;
+  const top = SHADES.length - 1;
+  if (count >= most) return SHADES[top];
+  const step = Math.floor((top * Math.log(count)) / Math.log(most) + ROUNDING);
+  return SHADES[step];
 }
 
 /**
