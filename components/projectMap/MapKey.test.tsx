@@ -1,28 +1,28 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { SHADES } from '@/lib/mapProjects/shading';
+import { KEY_STEPS } from '@/lib/mapProjects/shading';
 import MapKey from './MapKey';
 
 describe('MapKey (FR-003, AC-2.2)', () => {
   it("colors its title with the legend's text color", () => {
     // tailwind-merge reads the theme's text-micro size as a color, so the color sits apart.
     render(<MapKey />);
-    expect(screen.getByText('Projects per state')).toHaveClass('text-legend');
+    expect(screen.getByText('Project density')).toHaveClass('text-legend');
   });
 
-  it('runs the map shades from "Fewer projects" to "More projects" (D-57)', () => {
+  it('runs from the base land at "Lower" to the darkest shade at "Higher" (D-57, D-60)', () => {
     const { container } = render(<MapKey />);
-    expect(screen.getByText('Projects per state')).toBeVisible();
+    expect(screen.getByText('Project density')).toBeVisible();
 
     const steps = [...container.querySelectorAll('span[style]')];
-    expect(steps).toHaveLength(SHADES.length);
+    expect(steps).toHaveLength(KEY_STEPS.length);
     for (const [i, step] of steps.entries()) {
-      expect(step).toHaveStyle({ backgroundColor: SHADES[i] });
+      expect(step).toHaveStyle({ backgroundColor: KEY_STEPS[i] });
     }
 
     const [first, last] = [
-      screen.getByText('Fewer projects'),
-      screen.getByText('More projects'),
+      screen.getByText('Lower'),
+      screen.getByText('Higher'),
     ];
     const bar = steps[0].parentElement as Element;
     const before = Node.DOCUMENT_POSITION_PRECEDING;

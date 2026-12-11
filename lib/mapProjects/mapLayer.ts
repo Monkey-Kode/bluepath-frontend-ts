@@ -21,7 +21,7 @@ import { isPlotted, labelOf, type MapProject } from './display';
 import { insetOutlines, toInset } from './inset';
 import { boundsOf, type CountyLines, type StateOutlines } from './outlines';
 import { markerLook, type PickedProject, type Selection } from './selection';
-import { countByState, SHADES, shadeFor } from './shading';
+import { BASE_LAND, countByState, shadeFor } from './shading';
 
 export interface LayerProject extends MapProject {
   id: string;
@@ -106,19 +106,14 @@ const US_REGION: google.maps.LatLngBoundsLiteral = {
 const SURROUND = '#ffffff';
 
 /**
- * The Map ID's land, sampled from a state with no projects. The Hawaii inset sits over the mask,
- * so it paints this itself when Hawaii has no projects (D-55).
+ * County lines draw in faint white, so they show on the base land and on the darkest shade. They
+ * are thinner and fainter than the state borders, so the two kinds of line never look alike
+ * (D-58, D-60).
  */
-export const BASE_LAND = '#6884A7';
+const COUNTY_COLOR = '#FFFFFF';
 
-/**
- * County lines draw in a blue darker than every shade, so they show on the lightest state too.
- * The state borders stay white, so the two kinds of line never look alike (D-58).
- */
-const COUNTY_COLOR = '#2F4A6D';
-
-/** The inset's frame takes the darkest shade's blue, as a thin line on the white surround. */
-const FRAME_COLOR = SHADES[0];
+/** The inset's frame takes the base land's blue, as a thin line on the white surround. */
+const FRAME_COLOR = BASE_LAND;
 
 /** Whether two cameras match, give or take rounding in Google's own copy. */
 const sameCamera = (a: Camera, b: Camera | null) =>
