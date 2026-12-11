@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { CATEGORIES } from '@/lib/categories';
 import { idle, type Selection } from '@/lib/mapProjects/selection';
+import { PIPELINE_SHADE } from '@/lib/mapProjects/shading';
 import { contrast, luminance } from '@/test/contrast';
 import MapLegend from './MapLegend';
 
@@ -111,5 +112,78 @@ describe('legend text colors (AC-2.4, D-20)', () => {
     expect(luminance(token('legend-faded'))).toBeGreaterThan(
       luminance(token('legend')),
     );
+  });
+});
+
+describe('MapLegend Upcoming entry (D-61)', () => {
+  const list = () =>
+    screen.getByRole('list', { name: 'Filter the map by category' });
+  const upcoming = () => {
+    const item = within(list()).getAllByRole('listitem').at(-1);
+    if (!item?.textContent?.startsWith('Upcoming')) {
+      throw new Error('The legend has no Upcoming entry at its end.');
+    }
+    return item;
+  };
+
+  it('ends the list with a purple Upcoming entry when a state is purple', () => {
+    render(<MapLegend selection={idle} onPick={vi.fn()} upcoming />);
+    const item = upcoming();
+    expect(item).toHaveTextContent(/^Upcoming/);
+    expect(item.querySelector('[style]')).toHaveStyle({
+      backgroundColor: PIPELINE_SHADE,
+    });
+    expect(item).toHaveTextContent(
+      'Purple states have only upcoming projects.',
+    );
+  });
+
+  it('filters nothing, because upcoming projects have no markers', () => {
+    render(<MapLegend selection={idle} onPick={vi.fn()} upcoming />);
+    expect(within(upcoming()).queryByRole('button')).toBeNull();
+    expect(entries()).toHaveLength(CATEGORIES.length);
+  });
+
+  it('previews Upcoming while the pointer is on it, as the other entries do (AC-2.14)', async () => {
+    const onHover = vi.fn();
+    render(
+      <MapLegend
+        selection={idle}
+        onPick={vi.fn()}
+        onHover={onHover}
+        upcoming
+      />,
+    );
+    const user = userEvent.setup();
+    await user.hover(entry('Solar'));
+    await user.hover(upcoming());
+    expect(onHover).toHaveBeenLastCalledWith('upcoming');
+  });
+
+  it('raises the Upcoming entry and fades the categories while Upcoming shows', () => {
+    render(
+      <MapLegend
+        selection={idle}
+        shown={{ filter: 'upcoming', project: null }}
+        onPick={vi.fn()}
+        upcoming
+      />,
+    );
+    expect(upcoming().firstElementChild).toHaveAttribute('data-look', 'filter');
+    expect(entry('Solar')).toHaveAttribute('data-look', 'faded');
+  });
+
+  it('fades with the other entries while one category shows', () => {
+    const filter: Selection = { ...idle, filter: 'solar' };
+    render(<MapLegend selection={filter} onPick={vi.fn()} upcoming />);
+    expect(upcoming().firstElementChild).toHaveAttribute('data-look', 'faded');
+  });
+
+  it('is missing while no state is purple', () => {
+    render(<MapLegend selection={idle} onPick={vi.fn()} />);
+    expect(within(list()).getAllByRole('listitem')).toHaveLength(
+      CATEGORIES.length,
+    );
+    expect(screen.queryByText(/Upcoming/)).toBeNull();
   });
 });

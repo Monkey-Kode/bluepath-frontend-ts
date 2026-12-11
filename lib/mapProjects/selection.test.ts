@@ -7,6 +7,7 @@ import {
   panelView,
   type Selection,
   select,
+  upcomingLook,
 } from './selection';
 
 const solarA = { id: 'a', category: 'solar' } as const;
@@ -172,6 +173,26 @@ describe('legendLook (AC-2.4, AC-2.5)', () => {
       expect(legendLook(state, 'bess')).toBe('filter');
       expect(legendLook(state, 'solar')).toBe('faded');
     }
+  });
+});
+
+describe('the Upcoming look (D-61)', () => {
+  const upcoming = { filter: 'upcoming', project: null } as const;
+
+  it('hides every marker and fades every category while Upcoming shows', () => {
+    expect(markerLook(upcoming, solarA)).toBe('hidden');
+    expect(markerLook(upcoming, bessC)).toBe('hidden');
+    expect(legendLook(upcoming, 'solar')).toBe('faded');
+    expect(upcomingLook(upcoming)).toBe('filter');
+  });
+
+  it('fades the Upcoming entry while a category or a project shows', () => {
+    expect(upcomingLook(run(legend('bess')))).toBe('faded');
+    expect(upcomingLook(run(pick(solarA)))).toBe('faded');
+  });
+
+  it('shows the Upcoming entry normally before any selection', () => {
+    expect(upcomingLook(idle)).toBe('normal');
   });
 });
 

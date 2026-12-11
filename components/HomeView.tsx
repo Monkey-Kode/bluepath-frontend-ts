@@ -23,6 +23,7 @@ export default function HomeView({
   addresses,
   sections,
   caseStudies,
+  upcoming,
   videos,
   slides,
   team,
@@ -32,6 +33,8 @@ export default function HomeView({
   addresses: AddressesQueryResult;
   sections: HomesectionsQueryResult;
   caseStudies: CasestudiesQueryResult;
+  /** Whether the projects map lists Upcoming, which the server works out (D-61). */
+  upcoming: boolean;
   videos: HomevideoQueryResult;
   slides: CarouselQueryResult;
   team: TeamQueryResult;
@@ -64,6 +67,7 @@ export default function HomeView({
         footerRef={footerRef}
         sections={sections}
         caseStudies={caseStudies}
+        upcoming={upcoming}
         videos={videos}
         slides={slides}
         team={team}

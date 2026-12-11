@@ -20,16 +20,24 @@ import {
 import { isPlotted, labelOf, type MapProject } from './display';
 import { insetOutlines, toInset } from './inset';
 import { boundsOf, type CountyLines, type StateOutlines } from './outlines';
-import { markerLook, type PickedProject, type Selection } from './selection';
-import { BASE_LAND, countByState, shadeFor } from './shading';
+import { type Look, markerLook, type PickedProject } from './selection';
+import {
+  BASE_LAND,
+  countByState,
+  PIPELINE_SHADE,
+  purpleStates,
+  shadeFor,
+} from './shading';
 
 export interface LayerProject extends MapProject {
   id: string;
 }
 
 export interface MapLayerOptions {
-  /** Every project. The layer plots only those that `isPlotted` accepts. */
+  /** Every project but the pipeline. The layer plots only those that `isPlotted` accepts. */
   projects: readonly LayerProject[];
+  /** Projects not built yet. They only fill their state, where nothing is built (D-61). */
+  pipeline: readonly MapProject[];
   /** Null when the outlines failed to load. The map then shows no shading and no mask. */
   outlines: StateOutlines | null;
   onPickMarker: (project: PickedProject) => void;
@@ -52,7 +60,8 @@ export type FocusTarget =
   | { readonly kind: 'home' };
 
 export interface MapLayer {
-  show(selection: Selection): void;
+  /** Upcoming hides every marker, since upcoming projects have none (D-61). */
+  show(look: Look): void;
   /** Flies to the target. Under reduced motion, it jumps (NFR-002). */
   focus(target: FocusTarget): void;
   destroy(): void;
@@ -138,6 +147,7 @@ export function createMapLayer(
   { Map, AdvancedMarkerElement }: MapsLibraries,
   {
     projects,
+    pipeline,
     outlines,
     onPickMarker,
     onClickMap,
@@ -228,7 +238,12 @@ export function createMapLayer(
   const drawn = outlines && insetOutlines(outlines);
   const shading =
     outlines && drawn
-      ? drawOutlines(map, drawn, countByState(outlines, projects))
+      ? drawOutlines(
+          map,
+          drawn,
+          countByState(outlines, projects),
+          purpleStates(outlines, projects, pipeline),
+        )
       : null;
   // Hawaii's pins move only into an inset that the map drew. Without one, they stay at home.
   const drawnAt =
@@ -310,9 +325,9 @@ export function createMapLayer(
   );
 
   return {
-    show(selection) {
+    show(shown) {
       for (const { marker, dot, picked } of markers) {
-        const look = markerLook(selection, picked);
+        const look = markerLook(shown, picked);
         dot.dataset.look = look;
         marker.zIndex = look === 'selected' ? SELECTED_Z : null;
         const shownOn = look === 'hidden' ? null : map;
@@ -372,6 +387,7 @@ function drawOutlines(
   map: google.maps.Map,
   drawn: StateOutlines,
   counts: ReadonlyMap<string, number>,
+  purple: ReadonlySet<string>,
 ) {
   map.data.addGeoJson(drawn);
   const most = Math.max(0, ...counts.values());
@@ -407,13 +423,13 @@ function drawOutlines(
         zIndex: Z.frame,
       };
     const name = feature.getProperty('name');
-    const shade = shadeFor(
-      typeof name === 'string' ? (counts.get(name) ?? 0) : 0,
-      most,
-    );
-    // A state with no projects shows the Map ID's base land. The inset has none under it.
+    const state = typeof name === 'string' ? name : '';
+    // A state with only pipeline projects turns purple (D-61). A state with no projects at all
+    // shows the Map ID's base land. The inset has none under it.
     const fill =
-      shade ?? (feature.getProperty('inset') === true ? BASE_LAND : null);
+      shadeFor(counts.get(state) ?? 0, most) ??
+      (purple.has(state) ? PIPELINE_SHADE : null) ??
+      (feature.getProperty('inset') === true ? BASE_LAND : null);
     return {
       fillColor: fill ?? SURROUND,
       fillOpacity: fill ? 1 : 0,

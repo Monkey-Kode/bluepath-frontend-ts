@@ -5,6 +5,7 @@
 import { extractState, stateName } from '@/utils/extractState';
 import formatNumber from '@/utils/formatNumber';
 import { clean, distinct, isShown, type MapProject } from './display';
+import { splitPipeline } from './pipeline';
 
 export interface TickerProject extends MapProject {
   _id: string;
@@ -90,11 +91,14 @@ function keyOf(
   return onlyId && others.length === 0 ? `project:${onlyId}` : `name:${name}`;
 }
 
-/** One entry per shown project, in the order that each project first appears (AC-4.7). */
+/**
+ * One entry per shown project, in the order that each project first appears (AC-4.7). Pipeline
+ * projects get none, because they only shade their state (D-61).
+ */
 export function tickerEntries(
   projects: readonly TickerProject[],
 ): TickerEntry[] {
-  const shown = projects.filter(isShown);
+  const shown = splitPipeline(projects).built.filter(isShown);
   const idsByName = projectIdsByName(shown);
   const groups = new Map<string, TickerProject[]>();
   for (const project of shown) {

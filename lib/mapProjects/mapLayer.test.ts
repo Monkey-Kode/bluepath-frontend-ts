@@ -13,6 +13,7 @@ import { contrast, mix } from '@/test/contrast';
 import { fakeMaps } from '@/test/fakeMaps';
 import { screenPoint } from '@/test/mercator';
 import type { Padding } from './camera';
+import type { MapProject } from './display';
 import { HAWAII_FRAME, insetOutlines, toInset } from './inset';
 import {
   createMapLayer,
@@ -22,7 +23,13 @@ import {
 } from './mapLayer';
 import type { CountyLines, StateOutlines } from './outlines';
 import { idle } from './selection';
-import { BASE_LAND, KEY_STEPS, SHADES, shadeFor } from './shading';
+import {
+  BASE_LAND,
+  KEY_STEPS,
+  PIPELINE_SHADE,
+  SHADES,
+  shadeFor,
+} from './shading';
 
 const plotted: LayerProject[] = [
   {
@@ -187,9 +194,11 @@ let resize: (() => void) | null = null;
 const create = (
   projects: readonly LayerProject[] = [...plotted, ...notPlotted],
   withOutlines: StateOutlines | null = outlines,
+  pipeline: readonly MapProject[] = [],
 ) =>
   createMapLayer(element, fake.libraries, {
     projects,
+    pipeline,
     outlines: withOutlines,
     onPickMarker,
     onClickMap,
@@ -578,6 +587,37 @@ describe('outlines and mask (AC-2.1, AC-2.2)', () => {
     });
   });
 
+  it('fills a state with pipeline projects and nothing built in purple, with no marker (D-61)', () => {
+    create(plotted, outlines, [
+      { projectType: 'Upcoming', location: { lat: 47, lng: -72 } },
+      { projectStatus: 'Under Construction', state: 'HI', location: null },
+    ]);
+    const { data } = fake.map();
+    expect(data.styleOf({ name: 'Emptyland' })).toMatchObject({
+      fillColor: PIPELINE_SHADE,
+      fillOpacity: 1,
+    });
+    expect(fake.markers).toHaveLength(plotted.length);
+  });
+
+  it('keeps the blue shade in a state that also has built projects (D-61)', () => {
+    create(plotted, outlines, [
+      { projectType: 'Upcoming', location: { lat: 40, lng: -100 } },
+    ]);
+    expect(fake.map().data.styleOf({ name: 'Westland' }).fillColor).toBe(
+      shadeFor(1, 1),
+    );
+  });
+
+  it('fills the Hawaii inset in purple when Hawaii has only pipeline projects (D-61)', () => {
+    create(plotted.slice(0, 3), outlines, [
+      { projectStatus: 'Under Construction', location: places.honolulu },
+    ]);
+    expect(
+      fake.map().data.styleOf({ name: 'Hawaii', inset: true }),
+    ).toMatchObject({ fillColor: PIPELINE_SHADE, fillOpacity: 1 });
+  });
+
   it('lets clicks on states, the mask, and the inset reach the map', () => {
     create();
     for (const properties of [
@@ -787,11 +827,11 @@ describe('county lines (AC-2.15, NFR-008, D-58)', () => {
     expect(county.clickable).toBe(false);
   });
 
-  it('keeps the county lines visible on every shade and on the base land (D-60)', () => {
+  it('keeps the county lines visible on every shade, the base land, and the pipeline purple', () => {
     create();
     const { strokeColor = '', strokeOpacity = 1 } = countyStyle();
     // A line drawn at an opacity shows as its color mixed with the fill under it.
-    for (const fill of KEY_STEPS) {
+    for (const fill of [...KEY_STEPS, PIPELINE_SHADE]) {
       const line = mix(strokeColor, fill, strokeOpacity);
       expect(contrast(line, fill)).toBeGreaterThanOrEqual(1.4);
     }

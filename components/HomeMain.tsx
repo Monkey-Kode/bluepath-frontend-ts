@@ -21,6 +21,8 @@ interface HomeMainProps {
   footerRef: InViewHookResponse;
   sections: HomesectionsQueryResult;
   caseStudies: CasestudiesQueryResult;
+  /** Whether the projects map lists Upcoming, which the server works out (D-61). */
+  upcoming: boolean;
   videos: HomevideoQueryResult;
   slides: CarouselQueryResult;
   team: TeamQueryResult;
@@ -30,6 +32,7 @@ function HomeMain({
   footerRef,
   sections,
   caseStudies,
+  upcoming,
   videos,
   slides,
   team,
@@ -67,6 +70,7 @@ function HomeMain({
             key={content.id}
             content={content}
             caseStudies={orderedCaseStudies}
+            upcoming={upcoming}
             videos={videos}
             slides={slides}
             team={team}
