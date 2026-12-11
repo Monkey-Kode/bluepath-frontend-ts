@@ -17,7 +17,6 @@ import {
   previewCategories,
   useCategoryPreview,
 } from '@/components/projectMap/useCategoryPreview';
-import type { CategoryKey } from '@/lib/categories';
 import { NO_PADDING, paddingAround } from '@/lib/mapProjects/camera';
 import {
   createMapLayer,
@@ -29,8 +28,15 @@ import {
   loadStateOutlines,
   type StateOutlines,
 } from '@/lib/mapProjects/outlines';
+import { splitPipeline } from '@/lib/mapProjects/pipeline';
 import type { ProjectResult } from '@/lib/mapProjects/search';
-import { idle, panelView, select } from '@/lib/mapProjects/selection';
+import {
+  idle,
+  type LegendKey,
+  type Look,
+  panelView,
+  select,
+} from '@/lib/mapProjects/selection';
 import { loadMaps } from '@/lib/mapsLoader';
 import type {
   CasestudiesQueryResult,
@@ -43,6 +49,11 @@ interface ProjectsProps {
   casestudies: CasestudiesQueryResult;
   /** The Studio's Project Map item, with the resting prompt. A home section passes none. */
   projectMap?: ProjectMapQueryResult;
+  /**
+   * Whether a state is purple, which lists Upcoming in the legend. The server works it out, so
+   * the entry shows with the others before the outlines load (D-61).
+   */
+  upcoming?: boolean;
   fullHeight?: boolean;
 }
 
@@ -76,6 +87,7 @@ function Projects({
   page,
   casestudies,
   projectMap = null,
+  upcoming = false,
   fullHeight = false,
 }: ProjectsProps) {
   const sectionRef = useRef<HTMLElement>(null);
@@ -84,6 +96,11 @@ function Projects({
   const [layer, setLayer] = useState<MapLayer | null>(null);
   const [outlines, setOutlines] = useState<StateOutlines | null>(null);
   const [selection, dispatch] = useReducer(select, idle);
+  // Pipeline projects only fill their state, so the rest of the map never sees them (D-61).
+  const { built, pipeline } = useMemo(
+    () => splitPipeline(casestudies),
+    [casestudies],
+  );
 
   useEffect(() => {
     const element = mapRef.current;
@@ -103,7 +120,8 @@ function Projects({
       .then(([libraries, stateOutlines]) => {
         if (cancelled) return;
         created = createMapLayer(element, libraries, {
-          projects: casestudies,
+          projects: built,
+          pipeline,
           outlines: stateOutlines,
           onPickMarker: (project) => dispatch({ type: 'pickMarker', project }),
           onClickMap: () => dispatch({ type: 'clickMap' }),
@@ -124,7 +142,7 @@ function Projects({
       created?.destroy();
       setLayer(null);
     };
-  }, [casestudies]);
+  }, [built, pipeline]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -157,9 +175,13 @@ function Projects({
     };
   }, []);
 
-  const categories = useMemo(
-    () => previewCategories(casestudies),
-    [casestudies],
+  // The preview shows Upcoming after the categories, as the legend lists it.
+  const categories = useMemo<LegendKey[]>(
+    () =>
+      upcoming
+        ? [...previewCategories(built), 'upcoming']
+        : previewCategories(built),
+    [built, upcoming],
   );
   const { preview, stop: stopPreview } = useCategoryPreview(
     sectionRef,
@@ -167,11 +189,11 @@ function Projects({
     layer !== null,
   );
   // A legend entry under the pointer shows its category the way the preview does (AC-2.14).
-  const [hovered, setHovered] = useState<CategoryKey | null>(null);
+  const [hovered, setHovered] = useState<LegendKey | null>(null);
   const showing = hovered ?? preview;
   // The preview and a hovered entry only change the look. The selection stays as it was, so a
   // picked project keeps its marker and its panel.
-  const shown = useMemo(
+  const shown = useMemo<Look>(
     () => (showing ? { ...selection, filter: showing } : selection),
     [showing, selection],
   );
@@ -196,7 +218,7 @@ function Projects({
   const view = panelView(selection);
   const picked =
     view.kind === 'project'
-      ? casestudies.find((project) => project.id === view.id)
+      ? built.find((project) => project.id === view.id)
       : undefined;
 
   return (
@@ -226,7 +248,7 @@ function Projects({
           className="pointer-events-none absolute inset-0 grid grid-cols-[minmax(0,1fr)_2.75rem] grid-rows-[auto_1fr_auto_auto_auto] gap-x-2 gap-y-1 p-3 pb-8 [grid-template-areas:'search_search'_'._.'_'panel_.'_'key_.'_'legend_.'] tablet:grid-cols-[minmax(0,1fr)_auto] tablet:gap-x-3 tablet:p-4 tablet:pb-8 tablet:[grid-template-areas:'._search'_'._.'_'panel_panel'_'key_key'_'legend_legend']"
         >
           <MapSearch
-            projects={casestudies}
+            projects={built}
             onPickProject={pickResult}
             outlines={outlines}
             onFocus={setTarget}
@@ -244,6 +266,7 @@ function Projects({
               dispatch({ type: 'pickLegend', category });
             }}
             onHover={setHovered}
+            upcoming={upcoming}
             // It sits centered right under the key. Below 800 px, it stays left of the zoom
             // buttons. It still follows the search in the page, so Tab goes from the legend to the
             // panel (AC-2.3, AC-2.8, D-60).

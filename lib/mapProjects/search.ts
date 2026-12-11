@@ -6,12 +6,12 @@
 import { type CategoryKey, categoryOf } from '@/lib/categories';
 import { stateName } from '@/utils/extractState';
 import {
-  clean,
   displayName,
   financingOf,
   isPlotted,
   labelOf,
   type MapProject,
+  normalized,
   type ProjectLabel,
 } from './display';
 import { MAP_STATES, type StateOutlines, stateAt } from './outlines';
@@ -63,9 +63,6 @@ export function stateByOutlines(outlines: StateOutlines | null): StateOf {
 }
 
 const byField = stateByOutlines(null);
-
-const normalize = (text: string | null | undefined) =>
-  clean(text).toLowerCase();
 
 interface Plotted {
   project: SearchProject;
@@ -121,7 +118,7 @@ function searchText(project: SearchProject) {
     project.city,
     stateName(project.state),
   ]
-    .map(normalize)
+    .map(normalized)
     .join('\n');
 }
 
@@ -132,7 +129,7 @@ function searchText(project: SearchProject) {
 function rank(project: SearchProject, query: string) {
   return Math.min(
     ...ranked(project).map((text) => {
-      const lower = normalize(text);
+      const lower = normalized(text);
       if (lower.startsWith(query)) return 0;
       return lower.split(' ').some((word) => word.startsWith(query)) ? 1 : 2;
     }),
@@ -144,7 +141,7 @@ export function matchProjects(
   projects: readonly SearchProject[],
   text: string,
 ): ProjectResult[] {
-  const query = normalize(text);
+  const query = normalized(text);
   if (query.length < MIN_QUERY_LENGTH) return [];
   return plotted(projects)
     .filter(({ project }) => searchText(project).includes(query))
@@ -164,7 +161,7 @@ export function matchStates(
   text: string,
   stateOf: StateOf = byField,
 ): StateResult[] {
-  const query = normalize(text);
+  const query = normalized(text);
   if (query.length < MIN_QUERY_LENGTH) return [];
   const counts = new Map<string, number>();
   for (const { project, location } of plotted(projects)) {

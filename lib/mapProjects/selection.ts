@@ -16,6 +16,18 @@ export interface Selection {
   readonly project: PickedProject | null;
 }
 
+/** A legend entry. Upcoming has no markers, so only the preview and a hover show it (D-61). */
+export type LegendKey = CategoryKey | 'upcoming';
+
+/**
+ * How the map looks: the selection, or the preview's or a hovered entry's category in its place.
+ * Upcoming shows the purple states with every marker hidden (D-61).
+ */
+export interface Look {
+  readonly filter: LegendKey | null;
+  readonly project: PickedProject | null;
+}
+
 export type Action =
   | { readonly type: 'pickMarker'; readonly project: PickedProject }
   | { readonly type: 'pickLegend'; readonly category: CategoryKey }
@@ -55,10 +67,7 @@ export function select(state: Selection, action: Action): Selection {
 
 export type MarkerLook = 'normal' | 'selected' | 'dimmed' | 'hidden';
 
-export function markerLook(
-  state: Selection,
-  marker: PickedProject,
-): MarkerLook {
+export function markerLook(state: Look, marker: PickedProject): MarkerLook {
   if (state.project?.id === marker.id) return 'selected';
   if (state.filter)
     return marker.category === state.filter ? 'normal' : 'hidden';
@@ -70,15 +79,15 @@ export function markerLook(
 /** `filter` scales the entry up (AC-2.5). `match` turns it bold (AC-2.4). */
 export type LegendLook = 'normal' | 'filter' | 'match' | 'faded';
 
-export function legendLook(
-  state: Selection,
-  category: CategoryKey,
-): LegendLook {
+export function legendLook(state: Look, category: LegendKey): LegendLook {
   if (state.filter) return state.filter === category ? 'filter' : 'faded';
   if (state.project)
     return state.project.category === category ? 'match' : 'faded';
   return 'normal';
 }
+
+/** The Upcoming entry's look. It fades like any category that a picked project doesn't match. */
+export const upcomingLook = (state: Look) => legendLook(state, 'upcoming');
 
 export type PanelView =
   | { readonly kind: 'resting' }

@@ -2,7 +2,9 @@ import { categoryOf, fallsBackToTechnologies } from '@/lib/categories';
 import { stateName } from '@/utils/extractState';
 
 import { COLUMN_KEYS, type ColumnKey, IMPORT_KEYS } from './columns';
+import { MAP_STATES } from './outlines';
 import type { ParsedRow } from './parseCsv';
+import { isUnderConstruction, isUpcoming } from './pipeline';
 
 /** The six reasons in AC-4.3. A row with any of them writes nothing. */
 export type RowErrorReason =
@@ -13,10 +15,14 @@ export type RowErrorReason =
   | 'bad-size'
   | 'bad-active';
 
-/** Warnings don't stop a row. Each one but the last keeps the project off the map. */
+/**
+ * Warnings don't stop a row. Each one but the last keeps the project's marker off the map. A
+ * pipeline project still fills its state (D-61).
+ */
 export type RowWarningReason =
   | 'no-coordinates'
   | 'unknown-project-type'
+  | 'pipeline'
   | 'inactive'
   | 'financing-not-number';
 
@@ -291,19 +297,53 @@ const UNKNOWN_TYPE = {
   },
 } as const;
 
+/** Pipeline rows only fill their state (D-61). The import column has its own name for the type. */
+const PIPELINE = {
+  upcoming: {
+    import:
+      'Technology / Project Type is Upcoming, so the plant shows no marker and only fills its state.',
+    starter:
+      'Project Type is Upcoming, so the row shows no marker and only fills its state.',
+  },
+  underConstruction:
+    'Project Status is Under Construction, so the row shows no marker and only fills its state until a project is Upcoming.',
+} as const;
+
+/**
+ * A pipeline row without coordinates still fills a state by its State field (D-61). An import
+ * reads no State column, so the plant keeps the State saved on the website.
+ */
+function noCoordinates(pipeline: boolean, state: string | null, kind: RowKind) {
+  if (!pipeline)
+    return 'The row has no Latitude or Longitude, so it stays off the map.';
+  if (kind === 'import')
+    return 'The row has no Latitude or Longitude, so the plant fills the State saved on the website, if that state is on the map.';
+  return MAP_STATES.some(([, name]) => name === state)
+    ? `The row has no Latitude or Longitude, so it fills ${state}, from its State column.`
+    : 'The row has no Latitude or Longitude, and no State on the map, so it fills no state.';
+}
+
 function warningsFor(
   fields: Omit<MapProjectFields, 'plantId'>,
   notes: RowIssue<RowWarningReason>[],
   kind: RowKind,
 ) {
   const warnings: RowIssue<RowWarningReason>[] = [];
+  const upcoming = isUpcoming(fields.projectType);
+  // An inactive project never counts as upcoming, as in `splitPipeline`.
+  const pipeline =
+    fields.active !== false &&
+    (upcoming
+      ? PIPELINE.upcoming[kind]
+      : isUnderConstruction(fields.projectStatus) &&
+        PIPELINE.underConstruction);
   if (!fields.location) {
     warnings.push({
       reason: 'no-coordinates',
-      message: 'The row has no Latitude or Longitude, so it stays off the map.',
+      message: noCoordinates(pipeline !== false, fields.state, kind),
     });
   }
-  if (!categoryOf(fields)) {
+  if (!upcoming && !categoryOf(fields)) {
     const { unknown, open } = UNKNOWN_TYPE[kind];
     warnings.push({
       reason: 'unknown-project-type',
@@ -312,6 +352,7 @@ function warningsFor(
         : unknown,
     });
   }
+  if (pipeline) warnings.push({ reason: 'pipeline', message: pipeline });
   if (fields.active === false) {
     warnings.push({
       reason: 'inactive',

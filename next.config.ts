@@ -44,6 +44,8 @@ const nextConfig: NextConfig = {
         loaders: ['@svgr/webpack'],
         as: '*.js',
       },
+      // The server reads the state outlines as JSON. The browser fetches them from public/ (D-61).
+      '*.geojson': { type: 'json' },
     },
   },
 };

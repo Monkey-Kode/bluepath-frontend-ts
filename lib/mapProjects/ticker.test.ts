@@ -96,6 +96,16 @@ describe('tickerEntries (AC-4.7, D-13)', () => {
     ]);
   });
 
+  it('leaves out pipeline projects, which only shade their state (D-61)', () => {
+    const entries = tickerEntries([
+      plant('plant-1', { projectStatus: 'Operating', size: 50 }),
+      plant('plant-2', { projectStatus: 'Under Construction', size: 70 }),
+    ]);
+    expect(entries.map(({ ids, size }) => ({ ids, size }))).toEqual([
+      { ids: ['plant-1'], size: '$50' },
+    ]);
+  });
+
   it('puts every shown project in exactly one entry', () => {
     const projects = [
       plant('plant-1'),

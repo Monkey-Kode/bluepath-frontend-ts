@@ -60,6 +60,9 @@ export interface ProjectPanel {
 /** Trims a value and collapses its inner spaces. A missing value becomes blank. */
 export const clean = (value: Text) => value?.trim().replace(/\s+/g, ' ') ?? '';
 
+/** A cleaned value in lower case, for matching without regard to case or spacing. */
+export const normalized = (value: Text) => clean(value).toLowerCase();
+
 /** Trims each value and drops blanks and repeats. */
 export const distinct = (values: List) => [
   ...new Set((values ?? []).map(clean).filter(Boolean)),
@@ -73,16 +76,20 @@ export function isShown(project: MapProject) {
   return project.active !== false && !project.hiddenAt;
 }
 
+/** Whether the project has a finite latitude and longitude. */
+export function hasCoordinates<T extends Pick<MapProject, 'location'>>(
+  project: T,
+): project is T & { location: google.maps.LatLngLiteral } {
+  const { location } = project;
+  return Number.isFinite(location?.lat) && Number.isFinite(location?.lng);
+}
+
 /** A marker needs a shown project with a latitude, a longitude, and a category (AC-2.1). */
 export function isPlotted<T extends MapProject>(
   project: T,
 ): project is T & { location: google.maps.LatLngLiteral } {
-  const { location } = project;
   return (
-    isShown(project) &&
-    Number.isFinite(location?.lat) &&
-    Number.isFinite(location?.lng) &&
-    categoryOf(project) !== null
+    isShown(project) && hasCoordinates(project) && categoryOf(project) !== null
   );
 }
 

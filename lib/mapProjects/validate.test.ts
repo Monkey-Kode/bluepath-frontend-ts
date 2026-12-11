@@ -307,6 +307,19 @@ describe('validateRows warnings (AC-4.3)', () => {
     });
   });
 
+  it('says that an Upcoming plant only fills its state, in place of the category warning (D-61)', () => {
+    expect(validateOne({ ...VALID, projectType: ' upcoming ' })).toMatchObject({
+      ok: true,
+      warnings: [
+        {
+          reason: 'pipeline',
+          message:
+            'Technology / Project Type is Upcoming, so the plant shows no marker and only fills its state.',
+        },
+      ],
+    });
+  });
+
   // The sample file holds "needs to be decided with BluePath" in every row.
   it('warns about text in Financing Amount ($), reads it as blank, and keeps the row', () => {
     const result = validateOne({
@@ -522,6 +535,107 @@ describe('validateStarterRows (AC-8.7)', () => {
     expect(
       starterOne({ ...VALID, projectName: '', plantName: 'Plant' }).ok,
     ).toBe(true);
+  });
+
+  it('says that an Under Construction or Upcoming row only fills its state (D-61)', () => {
+    expect(
+      starterOne({ ...VALID, projectStatus: 'Under Construction' }),
+    ).toMatchObject({
+      ok: true,
+      warnings: [
+        {
+          reason: 'pipeline',
+          message:
+            'Project Status is Under Construction, so the row shows no marker and only fills its state until a project is Upcoming.',
+        },
+      ],
+    });
+    expect(starterOne({ ...VALID, projectType: 'Upcoming' })).toMatchObject({
+      warnings: [
+        {
+          reason: 'pipeline',
+          message:
+            'Project Type is Upcoming, so the row shows no marker and only fills its state.',
+        },
+      ],
+    });
+    expect(starterOne({ ...VALID, projectStatus: 'Operating' })).toMatchObject({
+      warnings: [],
+    });
+  });
+
+  it('says that an upcoming row without coordinates fills the state in its State column (D-61)', () => {
+    const noPlace = { ...VALID, latitude: '', longitude: '' };
+    const pipeline = { reason: 'pipeline' };
+    expect(
+      starterOne({
+        ...noPlace,
+        projectStatus: 'Under Construction',
+        state: 'NY',
+      }),
+    ).toMatchObject({
+      ok: true,
+      warnings: [
+        {
+          reason: 'no-coordinates',
+          message:
+            'The row has no Latitude or Longitude, so it fills New York, from its State column.',
+        },
+        pipeline,
+      ],
+    });
+    const offMap = {
+      reason: 'no-coordinates',
+      message:
+        'The row has no Latitude or Longitude, and no State on the map, so it fills no state.',
+    };
+    for (const state of ['', 'Ontario', 'AK'])
+      expect(
+        starterOne({ ...noPlace, projectType: 'Upcoming', state }),
+      ).toMatchObject({ ok: true, warnings: [offMap, pipeline] });
+  });
+
+  it("says that an upcoming import row without coordinates fills the plant's saved State, which the import can't see (D-61)", () => {
+    expect(
+      validateOne({
+        ...VALID,
+        latitude: '',
+        longitude: '',
+        projectType: 'Upcoming',
+      }),
+    ).toMatchObject({
+      warnings: [
+        {
+          reason: 'no-coordinates',
+          message:
+            'The row has no Latitude or Longitude, so the plant fills the State saved on the website, if that state is on the map.',
+        },
+        { reason: 'pipeline' },
+      ],
+    });
+  });
+
+  it('treats an inactive row as off the map, never as upcoming (D-61)', () => {
+    expect(
+      starterOne({
+        ...VALID,
+        latitude: '',
+        longitude: '',
+        projectStatus: 'Under Construction',
+        state: 'NY',
+        active: 'No',
+      }),
+    ).toMatchObject({
+      ok: true,
+      warnings: [
+        {
+          reason: 'no-coordinates',
+          message:
+            'The row has no Latitude or Longitude, so it stays off the map.',
+        },
+        { reason: 'inactive' },
+      ],
+    });
   });
 
   it('words the category warning for the Project Type column', () => {

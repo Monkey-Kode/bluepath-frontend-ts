@@ -6,6 +6,10 @@ import {
   BASE_LAND,
   countByState,
   KEY_STEPS,
+  PIPELINE_SHADE,
+  pipelineStates,
+  hasPurpleState,
+  purpleStates,
   SHADES,
   shadeFor,
 } from './shading';
@@ -77,7 +81,13 @@ describe('KEY_STEPS (AC-2.2, D-60)', () => {
   });
 });
 
-describe('countByState (FR-003)', () => {
+describe('PIPELINE_SHADE (D-61)', () => {
+  it('stands clearly apart from the base land, so a pipeline state never looks empty', () => {
+    expect(contrast(PIPELINE_SHADE, BASE_LAND)).toBeGreaterThanOrEqual(1.25);
+  });
+});
+
+describe('countByState and pipelineStates (FR-003, D-61)', () => {
   const square = (x0: number, x1: number) => [
     [x0, 0],
     [x1, 0],
@@ -102,6 +112,11 @@ describe('countByState (FR-003)', () => {
         type: 'Feature',
         properties: { name: 'Eastland' },
         geometry: { type: 'Polygon', coordinates: [square(1, 2)] },
+      },
+      {
+        type: 'Feature',
+        properties: { name: 'New York' },
+        geometry: { type: 'Polygon', coordinates: [square(2, 3)] },
       },
     ],
   } satisfies StateOutlines;
@@ -136,5 +151,51 @@ describe('countByState (FR-003)', () => {
 
   it('counts nothing for a project outside every state', () => {
     expect(countByState(outlines, [at(20)]).size).toBe(0);
+  });
+
+  it("finds each pipeline project's state by its coordinates, as the counts do", () => {
+    const states = pipelineStates(outlines, [
+      at(0.5, { projectType: 'Upcoming' }),
+      at(0.6, { state: 'Eastland' }),
+    ]);
+    expect([...states]).toEqual(['Westland']);
+  });
+
+  it("falls back to a pipeline project's State field, as a code or a name, when it has no coordinates", () => {
+    const states = pipelineStates(outlines, [
+      at(0, { location: null, state: 'NY' }),
+      at(0, { location: { lat: null, lng: null }, state: ' Eastland ' }),
+    ]);
+    expect([...states].sort()).toEqual(['Eastland', 'New York']);
+  });
+
+  it('turns purple only the pipeline states where nothing is built (D-61)', () => {
+    const purple = purpleStates(
+      outlines,
+      [at(0.5)],
+      [
+        at(0.5, { projectType: 'Upcoming' }),
+        at(1.5, { projectType: 'Upcoming' }),
+      ],
+    );
+    expect([...purple]).toEqual(['Eastland']);
+  });
+
+  it('tells whether any state turns purple, which lists Upcoming in the legend (D-61)', () => {
+    const upcoming = (lng: number) =>
+      at(lng, { projectStatus: 'Under Construction' });
+    expect(hasPurpleState(outlines, [at(0.5), upcoming(1.5)])).toBe(true);
+    // Westland has a built project, so it keeps its blue shade.
+    expect(hasPurpleState(outlines, [at(0.5), upcoming(0.6)])).toBe(false);
+    expect(hasPurpleState(outlines, [at(0.5), at(1.5)])).toBe(false);
+  });
+
+  it('finds no state for a pipeline project outside every state or without a place', () => {
+    const states = pipelineStates(outlines, [
+      at(20),
+      at(0, { location: null }),
+      at(0, { location: null, state: 'Atlantis' }),
+    ]);
+    expect(states.size).toBe(0);
   });
 });

@@ -1,4 +1,5 @@
 import HomeView from '@/components/HomeView';
+import { showsUpcoming } from '@/lib/mapProjects/upcoming';
 import { sanityFetch } from '@/sanity/lib/live';
 import {
   addressesQuery,
@@ -40,6 +41,7 @@ export default async function HomePage() {
       addresses={addresses}
       sections={sections.map(withCleanBoxLocation)}
       caseStudies={caseStudies}
+      upcoming={showsUpcoming(caseStudies)}
       videos={videos}
       slides={slides.map(withCleanBoxLocation)}
       team={team}

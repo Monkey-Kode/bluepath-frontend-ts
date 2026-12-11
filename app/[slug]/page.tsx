@@ -10,6 +10,7 @@ import Projects from '@/components/Projects';
 import SiteFooter from '@/components/SiteFooter';
 import SiteHeader from '@/components/SiteHeader';
 import Team from '@/components/Team';
+import { showsUpcoming } from '@/lib/mapProjects/upcoming';
 import { sanityFetch } from '@/sanity/lib/live';
 import {
   addressesQuery,
@@ -102,6 +103,7 @@ export default async function DynamicPage({
           page={page}
           casestudies={casestudies}
           projectMap={projectMap}
+          upcoming={showsUpcoming(casestudies)}
         />
       );
       break;

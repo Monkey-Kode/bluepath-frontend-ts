@@ -14,6 +14,7 @@ import {
   type StateOutlines,
   STATE_OUTLINES_URL,
 } from '@/lib/mapProjects/outlines';
+import { PIPELINE_SHADE } from '@/lib/mapProjects/shading';
 import { loadMaps, type MapsLibraries } from '@/lib/mapsLoader';
 import type {
   CasestudiesQueryResult,
@@ -161,8 +162,62 @@ const legendEntry = (name: string) => screen.getByRole('button', { name });
 const legendList = () =>
   screen.getByRole('list', { name: 'Filter the map by category' });
 
+/** The legend's Upcoming entry, which ends the list, or null without one (D-61). */
+const upcomingEntry = () => {
+  const last = within(legendList()).getAllByRole('listitem').at(-1);
+  const entry = last?.firstElementChild ?? null;
+  return entry?.textContent?.startsWith('Upcoming') ? entry : null;
+};
+
 const searchBox = () =>
   screen.getByRole('combobox', { name: 'Search by name, state, or ZIP code' });
+
+/** A state east of Westland. Only an upcoming project sits in it, so it turns purple. */
+const eastland = {
+  type: 'Feature',
+  properties: { name: 'Eastland' },
+  geometry: {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [-90, 36],
+        [-80, 36],
+        [-80, 45],
+        [-90, 45],
+        [-90, 36],
+      ],
+    ],
+  },
+} satisfies StateOutlines['features'][number];
+
+/** Under Construction counts as upcoming while no project is Upcoming (D-61). */
+const upcomingSite: CaseStudy = {
+  ...blank,
+  _id: 'site',
+  id: 'site',
+  plantName: 'Site Plant',
+  entity: ['Fire Station'],
+  projectType: 'Solar',
+  projectStatus: 'Under Construction',
+  location: at(40, -85),
+};
+
+/** Renders the map with Eastland purple and waits for the markers. */
+const showWithPurple = async () => {
+  fetchMock.mockImplementation(async () =>
+    Response.json({ ...outlines, features: [...outlines.features, eastland] }),
+  );
+  const view = render(
+    <Projects
+      page={{ id: 'projects' }}
+      casestudies={[...casestudies, upcomingSite]}
+      projectMap={copy}
+      upcoming
+    />,
+  );
+  await waitFor(() => expect(fake.markers).toHaveLength(3));
+  return view;
+};
 
 /** Renders the map and waits until the layer shows the first selection. */
 const show = async () => {
@@ -617,6 +672,23 @@ describe('Projects map category preview', () => {
     expect(fake.marker('School District').map).toBeNull();
   });
 
+  it('shows Upcoming after the categories while a state is purple, then loops (D-61)', async () => {
+    await showWithPurple();
+    onScreen();
+    expect(legendEntry('Solar')).toHaveAttribute('data-look', 'filter');
+
+    step();
+    step();
+    const upcoming = upcomingEntry();
+    expect(upcoming).toHaveAttribute('data-look', 'filter');
+    expect(legendEntry('Solar')).toHaveAttribute('data-look', 'faded');
+    for (const marker of fake.markers) expect(marker.map).toBeNull();
+
+    step();
+    expect(legendEntry('Solar')).toHaveAttribute('data-look', 'filter');
+    expect(upcoming).toHaveAttribute('data-look', 'faded');
+  });
+
   it('ends when the visitor picks a marker, and shows the pick', async () => {
     await show();
     onScreen();
@@ -637,6 +709,55 @@ describe('Projects map category preview', () => {
     expect(fake.marker('School District').look).toBe('selected');
     expect(fake.marker('Hospital').map).toBe(fake.map());
     expect(within(panel()).getByText('School District')).toBeVisible();
+  });
+});
+
+describe('Projects map pipeline (D-61)', () => {
+  it('fills a pipeline state in purple and keeps its projects off the map and out of search', async () => {
+    await showWithPurple();
+    expect(fake.map().data.styleOf({ name: 'Eastland' })).toMatchObject({
+      fillColor: PIPELINE_SHADE,
+      fillOpacity: 1,
+    });
+
+    expect(upcomingEntry()).toBeVisible();
+
+    await userEvent.setup().type(searchBox(), 'fire station');
+    expect(screen.queryByRole('option', { name: /Fire Station/ })).toBeNull();
+  });
+
+  it('lists Upcoming with the other entries before the state outlines load', () => {
+    // The server finds the purple states, so the entry never waits for the outlines (D-61).
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    render(
+      <Projects
+        page={{ id: 'projects' }}
+        casestudies={[...casestudies, upcomingSite]}
+        projectMap={copy}
+        upcoming
+      />,
+    );
+    expect(upcomingEntry()).toBeVisible();
+  });
+
+  it('lists no Upcoming entry when the server finds no purple state', async () => {
+    // These outlines would turn Eastland purple. The server's answer still decides the legend.
+    fetchMock.mockImplementation(async () =>
+      Response.json({
+        ...outlines,
+        features: [...outlines.features, eastland],
+      }),
+    );
+    render(
+      <Projects
+        page={{ id: 'projects' }}
+        casestudies={[...casestudies, upcomingSite]}
+        projectMap={copy}
+        upcoming={false}
+      />,
+    );
+    await waitFor(() => expect(fake.markers).toHaveLength(3));
+    expect(upcomingEntry()).toBeNull();
   });
 });
 

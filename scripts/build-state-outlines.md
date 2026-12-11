@@ -4,6 +4,10 @@
 mask feature that covers the rest of the world. The projects map shades the states and paints the mask white
 (FR-003, D-2). `lib/mapProjects/outlines.test.ts` checks the file.
 
+The browser fetches the file for the shading. The server build also bundles it as JSON, through
+the `*.geojson` rule in `next.config.ts`. The server uses it to decide whether the legend lists
+Upcoming (D-61). A rebuilt file reaches both after the next deploy.
+
 Rebuild it only when the Census Bureau publishes a new year or the map needs different detail.
 
 ## Source

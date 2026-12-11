@@ -4,12 +4,13 @@ import { type RefObject, useCallback, useEffect, useState } from 'react';
 import { observe } from 'react-intersection-observer';
 import { CATEGORIES, type CategoryKey, categoryOf } from '@/lib/categories';
 import { isPlotted, type MapProject } from '@/lib/mapProjects/display';
+import type { LegendKey } from '@/lib/mapProjects/selection';
 import { prefersReducedMotion } from '@/lib/reducedMotion';
 
-/** How long the preview shows each category. Four categories take 12 seconds a pass. */
+/** How long the preview shows each entry. Four categories and Upcoming take 15 seconds a pass. */
 export const PREVIEW_STEP_MS = 3000;
 
-/** How many times the preview goes through the categories before it ends. */
+/** How many times the preview goes through the entries before it ends. */
 export const PREVIEW_LOOPS = 3;
 
 /** The preview starts once this share of the map is on screen. */
@@ -36,7 +37,8 @@ export function previewCategories(
 }
 
 /**
- * Shows each category on its own, in turn, to hint that the map responds (Nov 13). It starts when
+ * Shows each legend entry on its own, in turn, to hint that the map responds (Nov 13). Upcoming
+ * comes last while a state is purple, then the preview loops (D-61). It starts when
  * the map is ready and half on screen. It ends on the full map after three passes (Nov 16). The
  * first use of the map ends it for good. A press, a key, or focus counts as use. A wheel or
  * keyboard scroll doesn't, but a touch swipe that starts on the map does. It never runs with
@@ -47,7 +49,7 @@ export function previewCategories(
  */
 export function useCategoryPreview(
   section: RefObject<HTMLElement | null>,
-  categories: readonly CategoryKey[],
+  categories: readonly LegendKey[],
   ready: boolean,
 ) {
   const [phase, setPhase] = useState<Phase>('waiting');
@@ -114,7 +116,7 @@ export function useCategoryPreview(
   }, [phase, step, categories.length]);
 
   return {
-    /** The category on show, or null outside the preview. */
+    /** The entry on show, or null outside the preview. */
     preview:
       phase === 'running' || phase === 'held'
         ? (categories[step % categories.length] ?? null)
