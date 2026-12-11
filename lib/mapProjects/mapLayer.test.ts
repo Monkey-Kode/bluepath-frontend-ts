@@ -9,12 +9,12 @@ import {
 } from 'vitest';
 import { CATEGORY_BY_KEY } from '@/lib/categories';
 import { MAP_ID } from '@/lib/mapsLoader';
+import { contrast, mix } from '@/test/contrast';
 import { fakeMaps } from '@/test/fakeMaps';
 import { screenPoint } from '@/test/mercator';
 import type { Padding } from './camera';
 import { HAWAII_FRAME, insetOutlines, toInset } from './inset';
 import {
-  BASE_LAND,
   createMapLayer,
   type LayerProject,
   STATE_SPAN,
@@ -22,7 +22,7 @@ import {
 } from './mapLayer';
 import type { CountyLines, StateOutlines } from './outlines';
 import { idle } from './selection';
-import { SHADES, shadeFor } from './shading';
+import { BASE_LAND, KEY_STEPS, SHADES, shadeFor } from './shading';
 
 const plotted: LayerProject[] = [
   {
@@ -564,7 +564,7 @@ describe('outlines and mask (AC-2.1, AC-2.2)', () => {
       { id: 'sun-3', entity: ['City'], projectType: 'Solar', location },
     ]);
     const { data } = fake.map();
-    // Westland's 3 projects make it the busiest state, so Hawaii's 1 takes the darkest shade.
+    // Westland's 3 projects make it the busiest state, so Hawaii's 1 takes the lightest shade.
     expect(data.styleOf({ name: 'Westland' }).fillColor).toBe(SHADES[5]);
     expect(data.styleOf({ name: 'Hawaii', inset: true }).fillColor).toBe(
       SHADES[0],
@@ -785,6 +785,16 @@ describe('county lines (AC-2.15, NFR-008, D-58)', () => {
     expect(county.zIndex ?? 0).toBeGreaterThan(state.zIndex ?? 0);
     expect(county.zIndex ?? 0).toBeLessThan(frame.zIndex ?? 0);
     expect(county.clickable).toBe(false);
+  });
+
+  it('keeps the county lines visible on every shade and on the base land (D-60)', () => {
+    create();
+    const { strokeColor = '', strokeOpacity = 1 } = countyStyle();
+    // A line drawn at an opacity shows as its color mixed with the fill under it.
+    for (const fill of KEY_STEPS) {
+      const line = mix(strokeColor, fill, strokeOpacity);
+      expect(contrast(line, fill)).toBeGreaterThanOrEqual(1.4);
+    }
   });
 
   it('loads no lines when the state outlines failed to load', () => {

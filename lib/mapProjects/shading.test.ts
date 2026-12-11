@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { luminance } from '@/test/contrast';
+import { contrast, luminance } from '@/test/contrast';
 import type { MapProject } from './display';
 import type { StateOutlines } from './outlines';
-import { countByState, SHADES, shadeFor } from './shading';
+import {
+  BASE_LAND,
+  countByState,
+  KEY_STEPS,
+  SHADES,
+  shadeFor,
+} from './shading';
 
 const shade = (count: number, most: number) => {
   const color = shadeFor(count, most);
@@ -10,18 +16,18 @@ const shade = (count: number, most: number) => {
   return color;
 };
 
-const LIGHTEST = SHADES[SHADES.length - 1];
+const DARKEST = SHADES[SHADES.length - 1];
 
-describe('shadeFor (AC-2.2, D-57)', () => {
+describe('shadeFor (AC-2.2, D-57, D-60)', () => {
   it('gives no shade to a state with no projects, so it keeps the base fill', () => {
     expect(shadeFor(0, 76)).toBeNull();
     expect(shadeFor(0, 0)).toBeNull();
   });
 
-  it('gives the busiest state the lightest shade, whatever its count', () => {
+  it('gives the busiest state the darkest shade, whatever its count', () => {
     for (const most of [1, 2, 7, 76, 100, 400]) {
-      expect(shadeFor(most, most)).toBe(LIGHTEST);
-      if (most > 1) expect(shadeFor(most - 1, most)).not.toBe(LIGHTEST);
+      expect(shadeFor(most, most)).toBe(DARKEST);
+      if (most > 1) expect(shadeFor(most - 1, most)).not.toBe(DARKEST);
     }
   });
 
@@ -31,7 +37,7 @@ describe('shadeFor (AC-2.2, D-57)', () => {
       expect(shadeFor(start, 76)).toBe(SHADES[i]);
       if (i > 0) expect(shadeFor(start - 1, 76)).toBe(SHADES[i - 1]);
     }
-    // Arkansas's 43 take the second-lightest shade (AC-2.2).
+    // Arkansas's 43 take the second-darkest shade (AC-2.2).
     expect(shadeFor(43, 76)).toBe(SHADES[4]);
   });
 
@@ -43,20 +49,31 @@ describe('shadeFor (AC-2.2, D-57)', () => {
     expect(shadeFor(2, 32)).toBe(SHADES[1]);
   });
 
-  it('never makes a state darker than a state with fewer projects', () => {
+  it('never makes a state lighter than a state with fewer projects', () => {
     for (const most of [1, 2, 5, 13, 76, 150]) {
       for (let count = 1; count < most; count++) {
-        expect(luminance(shade(count + 1, most))).toBeGreaterThanOrEqual(
+        expect(luminance(shade(count + 1, most))).toBeLessThanOrEqual(
           luminance(shade(count, most)),
         );
       }
     }
   });
 
-  it('gives each step a lighter shade than the step before', () => {
+  it('gives each step a darker shade than the step before', () => {
     for (let i = 1; i < SHADES.length; i++) {
-      expect(luminance(SHADES[i])).toBeGreaterThan(luminance(SHADES[i - 1]));
+      expect(luminance(SHADES[i])).toBeLessThan(luminance(SHADES[i - 1]));
     }
+  });
+
+  it('starts clearly darker than the base land, so a state with one project never looks empty', () => {
+    expect(luminance(SHADES[0])).toBeLessThan(luminance(BASE_LAND));
+    expect(contrast(SHADES[0], BASE_LAND)).toBeGreaterThanOrEqual(1.25);
+  });
+});
+
+describe('KEY_STEPS (AC-2.2, D-60)', () => {
+  it('runs from the base land, for no projects, through every shade', () => {
+    expect(KEY_STEPS).toEqual([BASE_LAND, ...SHADES]);
   });
 });
 
