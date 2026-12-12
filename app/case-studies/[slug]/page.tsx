@@ -1,11 +1,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { stegaClean } from 'next-sanity';
 
-import ArticleView from '@/components/ArticleView';
+import CaseStudyView from '@/components/caseStudy/CaseStudyView';
 import SiteFooter from '@/components/SiteFooter';
 import SiteHeader from '@/components/SiteHeader';
 import { articleMetadata } from '@/lib/articles';
-import { caseStudyLabel, caseStudyTitle } from '@/lib/caseStudies';
+import { caseStudyStats, caseStudyTitle } from '@/lib/caseStudies';
+import { detailedOutlines } from '@/lib/mapProjects/serverOutlines';
+import { stateShape } from '@/lib/mapProjects/stateShape';
 import { sanityFetch } from '@/sanity/lib/live';
 import {
   allCaseStudySlugsQuery,
@@ -48,17 +51,26 @@ export default async function CaseStudyPage({
   });
 
   if (!caseStudy) notFound();
+  const { project } = caseStudy;
 
+  // The server draws the state map, so the browser loads no outlines for it (D-62).
   return (
     <div>
       <SiteHeader />
-      <ArticleView
-        kind="caseStudy"
+      <CaseStudyView
         slug={slug}
-        article={{
-          ...caseStudy,
+        caseStudy={{
           title: caseStudyTitle(caseStudy),
-          label: caseStudyLabel(caseStudy.project),
+          // Draft mode hides edit markers in strings, so the choice needs cleaning first.
+          headerStyle: stegaClean(caseStudy.headerStyle),
+          heroImage: caseStudy.heroImage,
+          stats: caseStudyStats(caseStudy),
+          // Draft mode marks the project's city and state too, so the lookup needs them clean.
+          stateShape:
+            project && stateShape(detailedOutlines, stegaClean(project)),
+          mapImage: caseStudy.mapImage,
+          partner: caseStudy.partner,
+          body: caseStudy.body,
         }}
       />
       <SiteFooter />

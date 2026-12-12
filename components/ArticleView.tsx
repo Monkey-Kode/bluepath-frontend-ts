@@ -1,9 +1,7 @@
 'use client';
 
-import type { ComponentProps } from 'react';
-
 import NewsBody from '@/components/NewsBody';
-import SanityImage from '@/components/SanityImage';
+import SanityImage, { type CaptionedImage } from '@/components/SanityImage';
 import ViewTransition from '@/components/ViewTransition';
 import {
   type ArticleKind,
@@ -12,22 +10,14 @@ import {
   titleTransitionName,
 } from '@/lib/articles';
 
-type HeroImage =
-  | (NonNullable<ComponentProps<typeof SanityImage>['image']> & {
-      caption?: string | null;
-    })
-  | null;
-
 export type ArticleViewData = {
   title?: string | null;
-  /** News leaves it out. A case study shows its project's category and place. */
-  label?: string | null;
-  heroImage?: HeroImage;
+  heroImage?: CaptionedImage;
   publishedAt?: string | null;
   body?: unknown;
 };
 
-/** The article layout that news and case studies share. */
+/** News's article layout. Case studies have their own template since Dec 11 (D-62). */
 export default function ArticleView({
   kind,
   article,
@@ -50,11 +40,6 @@ export default function ArticleView({
               {article.title}
             </h1>
           </ViewTransition>
-        )}
-        {article.label && (
-          <p className="mt-0 mb-6 font-sans text-[0.8125rem] font-light uppercase tracking-[0.1em] text-black">
-            {article.label}
-          </p>
         )}
         {article.heroImage?.asset?._id && (
           <ViewTransition name={mediaVt} share="morph-media">

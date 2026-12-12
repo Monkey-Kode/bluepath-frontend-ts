@@ -341,8 +341,19 @@ export const newsBySlugQuery = defineQuery(`
 /* ---------- case study ---------- */
 
 // The project's fields come through the reference, so a case study copies no project data.
+const caseStudyProjectNames = /* groq */ `
+  plantName, projectName, title, projectType, technologies, city, state
+`;
 const caseStudyProjectFields = /* groq */ `
-  project->{ plantName, projectName, title, projectType, technologies, city, state }
+  project->{ ${caseStudyProjectNames} }
+`;
+
+/** The detail page also draws the project's state and its default stats (D-62). */
+const caseStudyDetailProjectFields = /* groq */ `
+  project->{
+    ${caseStudyProjectNames},
+    location, sizeMw, financingAmount, size
+  }
 `;
 
 export const allCaseStudiesQuery = defineQuery(`
@@ -373,8 +384,13 @@ export const caseStudyBySlugQuery = defineQuery(`
     publishedAt,
     excerpt,
     heroImage{ ${imageFields} },
+    headerStyle,
+    stats[]{ _key, label, value },
+    // The editor's text alternative replaces the asset's, which the image fields set first.
+    mapImage{ ${imageFields}, "alt": alt },
+    partner{ name, logo{ ${imageFields} } },
     ${articleBodyFields},
     seoDescription,
-    ${caseStudyProjectFields}
+    ${caseStudyDetailProjectFields}
   }
 `);

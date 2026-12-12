@@ -68,6 +68,12 @@ export function fallsBackToTechnologies(
   return type === '' || type === 'other';
 }
 
+/** The label of the project's category, such as "Solar + Battery", or null without one. */
+export function categoryLabel(project: Parameters<typeof categoryOf>[0]) {
+  const key = categoryOf(project);
+  return key && CATEGORY_BY_KEY[key].label;
+}
+
 /**
  * A project's category comes from its Project Type. Only a blank or "Other" Project Type falls
  * back to Technologies, so inference never overrides BlueIQ. Anything else has no category and

@@ -39,7 +39,11 @@ const project = {
   technologies: null,
   city: 'Lincoln',
   state: 'NE',
-};
+  location: { _type: 'geopoint', lat: 40.81, lng: -96.68 },
+  sizeMw: 1.5,
+  financingAmount: 1250000,
+  size: null,
+} satisfies CaseStudy['project'];
 
 const body = [
   {
@@ -95,6 +99,10 @@ const caseStudy = (fields: Partial<CaseStudy> = {}): CaseStudy => ({
       metadata: null,
     },
   },
+  headerStyle: null,
+  stats: null,
+  mapImage: null,
+  partner: null,
   body,
   seoDescription: 'The SEO description.',
   project,
@@ -151,15 +159,22 @@ describe('case study page', () => {
     await expect(CaseStudyPage({ params })).rejects.toThrow('notFound');
   });
 
-  it('shows the title, label, hero with caption, date, and body in the article layout (AC-5.3)', async () => {
+  it("shows the template: the header, the project's stats and state, and the body (AC-5.3, D-62)", async () => {
     fetchReturns(caseStudy());
     render(await CaseStudyPage({ params }));
+    expect(screen.getByText('Case Study:')).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 1, name: 'How Lincoln went solar' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Solar · Lincoln, Nebraska')).toBeInTheDocument();
     expect(screen.getByText('Photo: the district')).toBeInTheDocument();
-    expect(screen.getByText('April 2, 2026')).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('definition').map((value) => value.textContent),
+    ).toEqual(['Solar', '1.5 MWdc', '$1,250,000']);
+    // The server draws Nebraska from the site's outlines file, with a pin at Lincoln.
+    const map = screen.getByRole('figure', { name: 'Lincoln, NE' });
+    expect(map.querySelector('[data-pin]')).not.toBeNull();
+    // The template shows no date. The archive still sorts and dates by it.
+    expect(screen.queryByText('April 2, 2026')).toBeNull();
     expect(
       screen.getByRole('heading', { level: 2, name: 'The plan' }),
     ).toBeInTheDocument();
@@ -171,6 +186,35 @@ describe('case study page', () => {
       screen.getByRole('img', { name: 'Panels on the roof' }),
     ).toHaveAttribute('src', 'https://cdn.example/roof.jpg');
     expect(screen.getByText('The finished roof')).toBeInTheDocument();
+  });
+
+  it('reads the header choice through the edit markers that draft mode adds (D-62)', async () => {
+    // Draft mode appends invisible characters to strings, so the Presentation tool can map them.
+    const marked = `photo${'\u200b\u200c\u200d\ufeff'.repeat(2)}` as 'photo';
+    fetchReturns(caseStudy({ headerStyle: marked }));
+    const { container } = render(await CaseStudyPage({ params }));
+    expect(container.querySelector('[data-header]')).toHaveAttribute(
+      'data-header',
+      'photo',
+    );
+  });
+
+  it("finds the project's state through draft mode's edit markers, without coordinates (D-62)", async () => {
+    const marks = '\u200b\u200c\u200d\ufeff'.repeat(2);
+    fetchReturns(
+      caseStudy({
+        project: {
+          ...project,
+          city: `Lincoln${marks}`,
+          state: `NE${marks}`,
+          location: null,
+        },
+      }),
+    );
+    render(await CaseStudyPage({ params }));
+    expect(
+      screen.getByRole('figure', { name: 'Lincoln, NE' }),
+    ).toBeInTheDocument();
   });
 
   it("uses the project's name for a blank title (D-12)", async () => {

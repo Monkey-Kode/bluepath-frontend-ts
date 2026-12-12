@@ -8,6 +8,9 @@ The browser fetches the file for the shading. The server build also bundles it a
 the `*.geojson` rule in `next.config.ts`. The server uses it to decide whether the legend lists
 Upcoming (D-61). A rebuilt file reaches both after the next deploy.
 
+Case study pages draw one state large, so they use a finer file. `build-detailed-state-outlines.md`
+records how that file is built.
+
 Rebuild it only when the Census Bureau publishes a new year or the map needs different detail.
 
 ## Source
