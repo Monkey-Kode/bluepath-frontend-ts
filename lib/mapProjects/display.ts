@@ -2,11 +2,7 @@
  * Display rules for map projects. The map, the ticker, and case studies all read them, so a
  * project shows the same location and fields everywhere. The map shows no names (D-56).
  */
-import {
-  CATEGORY_BY_KEY,
-  type CategoryKey,
-  categoryOf,
-} from '@/lib/categories';
+import { type CategoryKey, categoryLabel, categoryOf } from '@/lib/categories';
 import { stateName } from '@/utils/extractState';
 
 type Text = string | null | undefined;
@@ -38,6 +34,12 @@ export interface PanelField {
   label: string;
   value: string;
 }
+
+/** The pairs that have a value, as fields. The map panel and the case study's stats skip blanks. */
+export const filledFields = (
+  pairs: readonly (readonly [string, string | null])[],
+): PanelField[] =>
+  pairs.flatMap(([label, value]) => (value ? [{ label, value }] : []));
 
 /** What the map shows in place of a project's name (D-56). */
 export interface ProjectLabel {
@@ -129,13 +131,18 @@ const dollars = (amount: number) =>
 const numberOf = (value: number | null | undefined) =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
+/** BlueIQ's size in megawatts DC, such as "1.5092 MWdc". */
+export function sizeOf(project: Pick<MapProject, 'sizeMw'>) {
+  const sizeMw = numberOf(project.sizeMw);
+  return sizeMw === null ? null : `${megawatts.format(sizeMw)} MWdc`;
+}
+
 /**
  * The panel, the markers, and the search rows lead with this in place of a name (D-56). BlueIQ's
  * file has no Entity Type, so many plants lead with their category.
  */
 export function labelOf(project: MapProject): ProjectLabel {
-  const key = categoryOf(project);
-  const category = key && CATEGORY_BY_KEY[key].label;
+  const category = categoryLabel(project);
   const entity = distinct(project.entity).join(', ');
   return {
     lead: entity || category || '',
@@ -161,19 +168,15 @@ export function financingOf(
  */
 export function panelOf(project: MapProject): ProjectPanel {
   const { lead, category, place } = labelOf(project);
-  const sizeMw = numberOf(project.sizeMw);
-  const fields: [string, string | null][] = [
-    ['Category', category],
-    ['Location', place],
-    ['Technology / Project Type', clean(project.projectType)],
-    ['Financing', financingOf(project)],
-    ['Size', sizeMw === null ? null : `${megawatts.format(sizeMw)} MWdc`],
-  ];
   return {
     lead,
     category: categoryOf(project),
-    fields: fields.flatMap(([label, value]) =>
-      value ? [{ label, value }] : [],
-    ),
+    fields: filledFields([
+      ['Category', category],
+      ['Location', place],
+      ['Technology / Project Type', clean(project.projectType)],
+      ['Financing', financingOf(project)],
+      ['Size', sizeOf(project)],
+    ]),
   };
 }

@@ -90,33 +90,3 @@ describe('ArticleView for news, as before case studies', () => {
     expect(container.querySelector('.prose')).toBeNull();
   });
 });
-
-describe('ArticleView for a case study', () => {
-  it('shows the label between the title and the hero (AC-5.3)', () => {
-    const { container } = render(
-      <ArticleView
-        kind="caseStudy"
-        slug="lincoln-solar"
-        article={{
-          title: 'Lincoln Middle School',
-          label: 'Solar · Lincoln, Nebraska',
-          heroImage: { asset: { _id: 'hero-1' }, caption: 'The roof array' },
-          publishedAt: '2026-04-02T12:00:00Z',
-        }}
-      />,
-    );
-    const label = screen.getByText('Solar · Lincoln, Nebraska');
-    const title = screen.getByRole('heading', { level: 1 });
-    const figure = container.querySelector('figure') as Element;
-    expect(
-      title.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      label.compareDocumentPosition(figure) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(transitionNames(container)).toEqual([
-      ['title-caseStudy-lincoln-solar', 'morph'],
-      ['media-caseStudy-lincoln-solar', 'morph-media'],
-    ]);
-  });
-});

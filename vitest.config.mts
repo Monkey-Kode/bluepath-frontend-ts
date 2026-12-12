@@ -4,6 +4,16 @@ import { defineConfig } from 'vitest/config';
 const root = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
+  plugins: [
+    // next.config.ts loads *.geojson as JSON in Turbopack. This does the same for Vitest.
+    {
+      name: 'geojson-as-json',
+      transform: (code, id) =>
+        id.endsWith('.geojson')
+          ? { code: `export default ${code};`, map: null }
+          : undefined,
+    },
+  ],
   resolve: {
     alias: [
       // next.config.ts loads *.svg through @svgr/webpack in Turbopack.

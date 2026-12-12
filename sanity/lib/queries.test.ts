@@ -35,6 +35,9 @@ const project: Casestudies = {
   technologies: ['Solar PV'],
   city: 'Lincoln',
   state: 'Nebraska',
+  location: { _type: 'geopoint', lat: 40.81, lng: -96.68 },
+  sizeMw: 1.5,
+  financingAmount: 1250000,
 };
 
 const caseStudy: CaseStudy = {
@@ -83,6 +86,7 @@ describe('case study queries (AC-6.4)', () => {
         city: 'Lincoln',
         state: 'Nebraska',
       },
+      // The page also draws the state map and the default stats (D-62).
       page: {
         plantName: 'Lincoln Solar',
         projectName: null,
@@ -91,6 +95,10 @@ describe('case study queries (AC-6.4)', () => {
         technologies: ['Solar PV'],
         city: 'Lincoln',
         state: 'Nebraska',
+        location: { _type: 'geopoint', lat: 40.81, lng: -96.68 },
+        sizeMw: 1.5,
+        financingAmount: 1250000,
+        size: null,
       },
     });
   });
@@ -104,6 +112,8 @@ describe('case study queries (AC-6.4)', () => {
       technologies: ['Solar PV', 'Battery storage'],
       city: 'Council Bluffs',
       state: 'Iowa',
+      location: { _type: 'geopoint', lat: 41.26, lng: -95.86 },
+      sizeMw: 2.4,
     };
     const expected = {
       plantName: 'Lincoln Solar Farm',
@@ -116,7 +126,43 @@ describe('case study queries (AC-6.4)', () => {
     };
     expect(await projectsShown(changed)).toEqual({
       card: expected,
-      page: expected,
+      page: {
+        ...expected,
+        location: { _type: 'geopoint', lat: 41.26, lng: -95.86 },
+        sizeMw: 2.4,
+        financingAmount: 1250000,
+        size: null,
+      },
+    });
+  });
+});
+
+describe('case study map image (D-62)', () => {
+  it("gives the map image the editor's text alternative, not the asset's", async () => {
+    const asset = {
+      _id: 'image-map-1',
+      _type: 'sanity.imageAsset',
+      ...system,
+      altText: 'Massachusetts map export',
+      originalFilename: 'ma-map.png',
+      url: 'https://cdn.example/ma-map.png',
+    };
+    const withMap: CaseStudy = {
+      ...caseStudy,
+      mapImage: {
+        _type: 'image',
+        asset: { _type: 'reference', _ref: asset._id },
+        alt: 'Brockton, Massachusetts',
+      },
+    };
+    const page = await run<CaseStudyBySlugQueryResult>(
+      caseStudyBySlugQuery,
+      [project, withMap, asset],
+      { slug: 'lincoln-solar' },
+    );
+    expect(page?.mapImage).toMatchObject({
+      alt: 'Brockton, Massachusetts',
+      asset: { _id: 'image-map-1' },
     });
   });
 });
