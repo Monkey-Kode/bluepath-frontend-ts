@@ -137,10 +137,12 @@ const SELECTED_Z = 1000;
 /**
  * `data-look` holds the look from `markerLook`. A dot grows a little under the pointer or with
  * keyboard focus on its marker, and a selected dot grows more. Reduced motion skips the
- * transitions, so the size and the fade change at once (NFR-002).
+ * transitions, so the size and the fade change at once (NFR-002). The client asked on Dec 15 for
+ * plain dots like the legend's, without the light ring, and 9 px, about 10% under the old 10 px
+ * (D-64).
  */
 const DOT_CLASSES =
-  'block size-2.5 rounded-full ring-1 ring-white/60 motion-safe:transition hover:scale-130 in-focus-visible:scale-130 data-[look=dimmed]:opacity-30 data-[look=selected]:scale-160';
+  'block size-2.25 rounded-full motion-safe:transition hover:scale-130 in-focus-visible:scale-130 data-[look=dimmed]:opacity-30 data-[look=selected]:scale-160';
 
 export function createMapLayer(
   element: HTMLElement,
