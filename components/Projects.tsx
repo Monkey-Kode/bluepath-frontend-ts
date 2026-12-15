@@ -60,7 +60,7 @@ interface ProjectsProps {
 /** The map's open area keeps this gap from the map's sides. */
 const SIDE_GAP = 16;
 
-/** How far the search, panel, key, and legend reach over the map's top and bottom. */
+/** How far the search, panel, key, and legend reach over the map's top, right, and bottom. */
 const overlayPadding = (map: HTMLElement, overlay: HTMLElement) =>
   paddingAround(
     map.getBoundingClientRect(),
@@ -237,15 +237,18 @@ function Projects({
         <div ref={mapRef} data-map-root className="absolute inset-0" />
         {/*
          * The UI sits on top of the map in a grid that lets clicks through its gaps. The search
-         * sits at the top, full width below 800 px and top right from 800 px. The panel, the key,
-         * and the category legend stack at the bottom. The panel rests right on the key and grows
-         * up over the map, so the key and the legend never move (AC-2.7). Below 800 px, the bottom
-         * parts stay clear of Google's zoom buttons in the right column. The bottom row clears
-         * Google's logo and attribution (AC-2.9, D-60).
+         * sits at the top, full width below 800 px and top right from 800 px. The category legend
+         * sits at the bottom. The panel grows up over the map, so the parts under it never move
+         * (AC-2.7). Below 800 px, the key lies flat between the panel and the legend, and all
+         * three stay left of Google's zoom buttons (D-60). From 800 px, the panel rests on the
+         * legend and spans the row, and the key stands centered at the row's right end (D-63).
+         * The key's margins keep it clear of the zoom buttons. The middle row can shrink below the
+         * key, so the key's height cap holds and the legend stays on the map. The bottom row
+         * clears Google's logo and attribution (AC-2.9, D-60).
          */}
         <div
           ref={overlayRef}
-          className="pointer-events-none absolute inset-0 grid grid-cols-[minmax(0,1fr)_2.75rem] grid-rows-[auto_1fr_auto_auto_auto] gap-x-2 gap-y-1 p-3 pb-8 [grid-template-areas:'search_search'_'._.'_'panel_.'_'key_.'_'legend_.'] tablet:grid-cols-[minmax(0,1fr)_auto] tablet:gap-x-3 tablet:p-4 tablet:pb-8 tablet:[grid-template-areas:'._search'_'._.'_'panel_panel'_'key_key'_'legend_legend']"
+          className="pointer-events-none absolute inset-0 grid grid-cols-[minmax(0,1fr)_2.75rem] grid-rows-[auto_1fr_auto_auto_auto] gap-x-2 gap-y-1 p-3 pb-8 [grid-template-areas:'search_search'_'._.'_'panel_.'_'key_.'_'legend_.'] tablet:grid-cols-[minmax(0,1fr)_auto] tablet:grid-rows-[auto_minmax(0,1fr)_auto] tablet:gap-x-3 tablet:p-4 tablet:pb-8 tablet:[grid-template-areas:'._search'_'panel_panel'_'legend_legend']"
         >
           <MapSearch
             projects={built}
@@ -267,14 +270,15 @@ function Projects({
             }}
             onHover={setHovered}
             upcoming={upcoming}
-            // It sits centered right under the key. Below 800 px, it stays left of the zoom
-            // buttons. It still follows the search in the page, so Tab goes from the legend to the
-            // panel (AC-2.3, AC-2.8, D-60).
+            // It sits centered at the bottom, under the key below 800 px. There, it stays left of
+            // the zoom buttons. It still follows the search in the page, so Tab goes from the
+            // legend to the panel (AC-2.3, AC-2.8, D-60).
             className="pointer-events-auto [grid-area:legend] justify-self-center"
           />
           {/*
            * The panel follows the legend in the page, so Tab moves from a legend entry to the
-           * picked project (AC-2.8). On screen, the panel sits above the key and the legend.
+           * picked project (AC-2.8). On screen, the panel rests on the key below 800 px and on
+           * the legend from 800 px.
            */}
           <MapPanel
             view={view}
@@ -282,8 +286,13 @@ function Projects({
             copy={projectMap}
             className="pointer-events-auto self-end [grid-area:panel] justify-self-center"
           />
-          {/* The key sits at the bottom, with the legend under it. The panel rests on the key. */}
-          <MapKey className="pointer-events-auto [grid-area:key] tablet:justify-self-center" />
+          {/*
+           * Below 800 px, the key lies flat under the panel (D-60). From 800 px, it stands
+           * centered at the right side and takes width from the map. Its larger bottom margin
+           * clears the zoom buttons (D-63). Its height cap leaves room for both margins, 2.5rem
+           * and 3rem.
+           */}
+          <MapKey className="pointer-events-auto [grid-area:key] tablet:mt-10 tablet:mb-12 tablet:max-h-[calc(100%-5.5rem)] tablet:self-center tablet:justify-self-end tablet:[grid-area:panel]" />
         </div>
       </div>
     </section>

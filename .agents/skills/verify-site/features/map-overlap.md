@@ -12,9 +12,15 @@ Checks that the search, key, legend, and panel never overlap each other or Googl
   EVIDENCE=../.agents/specs/feat/case-studies/.mk-goal/evidence/map-overlap
   scripts/overlap.sh --url /projects/ --out "$EVIDENCE/rest" \
     search='[data-map-search]' key='[data-map-key]' legend='[data-map-legend]' \
+    keypart='[data-map-key] [aria-hidden] > span' --allow keypart:key --allow keypart:keypart \
     zoom='.gm-style button[aria-label="Zoom in"], .gm-style button[aria-label="Zoom out"]' \
     --min-target '[data-map-legend] button' --min-size 24
   ```
+
+  The `keypart` items are the key's words and bar. A bar that can't shrink spills out of the key's
+  box, so the key's box alone passes. On Dec 15, the bar spilled over the search at 1024×600.
+  Include a short screen, such as `--viewports "1024x600 1280x500"`, because only there does the
+  key's height cap apply.
 
   To check the panel, pick a project first. `overlap.sh` has no pick step, so drive `agent-browser` by hand at each viewport.
   Fill `[data-map-search] [role=combobox]` with a project name, click the first `[role=option]`, and wait 2.5 s for the flight.
