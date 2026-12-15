@@ -1,4 +1,5 @@
 import HomeView from '@/components/HomeView';
+import { showsUpcoming } from '@/lib/mapProjects/upcoming';
 import { sanityFetch } from '@/sanity/lib/live';
 import {
   addressesQuery,
@@ -10,6 +11,7 @@ import {
   settingsQuery,
   teamQuery,
 } from '@/sanity/lib/queries';
+import { withCleanBoxLocation } from '@/utils/boxAlignClass';
 
 export default async function HomePage() {
   const [
@@ -37,10 +39,11 @@ export default async function HomePage() {
       settings={settings}
       navigation={navigation}
       addresses={addresses}
-      sections={sections}
+      sections={sections.map(withCleanBoxLocation)}
       caseStudies={caseStudies}
+      upcoming={showsUpcoming(caseStudies)}
       videos={videos}
-      slides={slides}
+      slides={slides.map(withCleanBoxLocation)}
       team={team}
     />
   );
