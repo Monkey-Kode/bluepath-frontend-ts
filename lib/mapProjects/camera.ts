@@ -27,14 +27,18 @@ export const NO_PADDING: Padding = { top: 0, right: 0, bottom: 0, left: 0 };
 export interface Box {
   top: number;
   bottom: number;
+  left: number;
+  right: number;
   width: number;
   height: number;
 }
 
 /**
- * How far the UI parts reach over the map's top and bottom. A part that ends above the map's
- * middle covers the top. Every other part covers the bottom, even a tall panel whose middle rises
- * past the map's middle. A part with no size covers nothing. The sides keep a fixed gap.
+ * How far the UI parts reach over the map's edges. A part that ends above the map's middle covers
+ * the top, as the search does. Below that, a part in the map's right half, such as the key
+ * from 800 px, covers the right side, and the open map keeps the side gap from it (D-63). Every
+ * other part covers the bottom, even a tall panel whose middle rises past the map's middle. A part
+ * with no size covers nothing. The left side keeps the fixed gap.
  */
 export function paddingAround(
   frame: Box,
@@ -42,14 +46,18 @@ export function paddingAround(
   side: number,
 ): Padding {
   const middle = frame.top + frame.height / 2;
+  const center = frame.left + frame.width / 2;
   let top = 0;
+  let right = side;
   let bottom = 0;
   for (const part of parts) {
     if (part.width === 0 || part.height === 0) continue;
     if (part.bottom < middle) top = Math.max(top, part.bottom - frame.top);
+    else if (part.left >= center)
+      right = Math.max(right, frame.right - part.left + side);
     else bottom = Math.max(bottom, frame.bottom - part.top);
   }
-  return { top, right: side, bottom, left: side };
+  return { top, right, bottom, left: side };
 }
 
 /** One world tile at zoom 0, in pixels. */

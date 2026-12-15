@@ -17,7 +17,7 @@ interface MapPanelProps {
 }
 
 /**
- * The panel above the key and the legend (FR-004, FR-006). It shows a picked project, or a clicked
+ * The panel above the legend, and above the key below 800 px (FR-004, FR-006, D-63). It shows a picked project, or a clicked
  * legend category that has a description, so it stays out of sight until a visitor clicks (AC-2.5,
  * AC-2.7). It keeps one live region through every switch, so screen readers hear each change
  * (AC-2.8). It grows upward over the map, so the legend never moves. Long content scrolls inside it. Shown content takes

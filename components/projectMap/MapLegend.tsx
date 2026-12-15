@@ -30,14 +30,14 @@ const ENTRY_TEXT =
   'text-[0.625rem] text-legend uppercase tracking-tight data-[look=faded]:font-light data-[look=faded]:text-legend-faded';
 
 /**
- * The category legend, right under the key at the map's bottom (FR-004, D-60). Each entry is a
- * toggle button. Its pressed state tells assistive tech which filter is on (AC-2.8). A click
- * outside the legend turns the filter off, so the legend needs no "all" entry (AC-2.6). The entry
- * under the pointer previews its category until the pointer leaves the legend. Leaving the legend,
- * not an entry, ends it, so the map doesn't flash in the gaps between entries (AC-2.14). While a
- * state is purple, an Upcoming entry ends the list. Upcoming projects have no markers, so it is
- * not a button and filters nothing. The preview and a hover still show it the way they show a
- * category (D-61).
+ * The category legend, centered at the map's bottom, under the key below 800 px (FR-004, D-60,
+ * D-63). Each entry is a toggle button. Its pressed state tells assistive tech which filter is on
+ * (AC-2.8). A click outside the legend turns the filter off, so the legend needs no "all" entry
+ * (AC-2.6). The entry under the pointer previews its category until the pointer leaves the
+ * legend. Leaving the legend, not an entry, ends it, so the map doesn't flash in the gaps between
+ * entries (AC-2.14). While a state is purple, an Upcoming entry ends the list. Upcoming projects
+ * have no markers, so it is not a button and filters nothing. The preview and a hover still show
+ * it the way they show a category (D-61).
  */
 export default function MapLegend({
   selection,

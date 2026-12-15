@@ -184,20 +184,67 @@ describe('zoomForSpan (AC-9.3)', () => {
 });
 
 describe('paddingAround (AC-2.10, AC-9.3)', () => {
-  const frame = { top: 100, bottom: 580, width: 1024, height: 480 };
+  const frame = {
+    top: 100,
+    bottom: 580,
+    left: 0,
+    right: 1024,
+    width: 1024,
+    height: 480,
+  };
   const box = (top: number, bottom: number) => ({
     top,
     bottom,
+    left: 362,
+    right: 662,
     width: 300,
     height: bottom - top,
   });
 
-  it('counts the search as top cover, and the panel, key, and legend as bottom cover', () => {
-    const parts = [box(116, 202), box(400, 440), box(452, 522), box(534, 574)];
+  it('counts the search as top cover, and the panel and legend as bottom cover', () => {
+    const parts = [box(116, 202), box(400, 440), box(534, 574)];
     expect(paddingAround(frame, parts, 16)).toEqual({
       top: 102,
       right: 16,
       bottom: 180,
+      left: 16,
+    });
+  });
+
+  it('counts the key at the right edge as right cover, with the side gap past it (D-63)', () => {
+    // The key stands at the right edge, across the map's middle, from 236 to 444.
+    const key = {
+      top: 236,
+      bottom: 444,
+      left: 940,
+      right: 1008,
+      width: 68,
+      height: 208,
+    };
+    expect(
+      paddingAround(frame, [box(116, 202), key, box(534, 574)], 16),
+    ).toEqual({
+      top: 102,
+      right: 100,
+      bottom: 46,
+      left: 16,
+    });
+  });
+
+  it('counts the top-right search as top cover, though it sits in the right half (D-63)', () => {
+    // From 800 px, the search sits at the top right, from 600 to 1008 across.
+    const search = {
+      top: 116,
+      bottom: 202,
+      left: 600,
+      right: 1008,
+      width: 408,
+      height: 86,
+    };
+    expect(paddingAround(frame, [search, box(534, 574)], 16)).toEqual({
+      top: 102,
+      right: 16,
+      bottom: 46,
       left: 16,
     });
   });
@@ -216,7 +263,7 @@ describe('paddingAround (AC-2.10, AC-9.3)', () => {
   it('skips a part with no size, such as an empty panel', () => {
     const parts = [
       box(116, 202),
-      { top: 300, bottom: 300, width: 576, height: 0 },
+      { top: 300, bottom: 300, left: 224, right: 800, width: 576, height: 0 },
     ];
     expect(paddingAround(frame, parts, 16)).toEqual({
       top: 102,
