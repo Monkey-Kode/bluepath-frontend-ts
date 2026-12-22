@@ -22,6 +22,7 @@ type Section = HomesectionsQueryResult[number];
 function PageContent({
   content,
   caseStudies,
+  upcoming = false,
   videos,
   slides,
   team,
@@ -29,6 +30,8 @@ function PageContent({
 }: {
   content: Section;
   caseStudies: CasestudiesQueryResult;
+  /** Whether the projects map lists Upcoming, which the server works out (D-61). */
+  upcoming?: boolean;
   videos: HomevideoQueryResult;
   slides: CarouselQueryResult;
   team: TeamQueryResult;
@@ -50,6 +53,7 @@ function PageContent({
         key={content.id}
         page={content as unknown as NonNullable<PageBySlugQueryResult>}
         casestudies={caseStudies}
+        upcoming={upcoming}
         fullHeight
       />
     );

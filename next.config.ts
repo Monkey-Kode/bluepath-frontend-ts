@@ -4,7 +4,8 @@ const nextConfig: NextConfig = {
   // Gatsby used `trailingSlash: 'always'` — preserve every existing URL.
   trailingSlash: true,
   // Netlify sets CONTEXT only during the build, not inside functions. Baking the build's value
-  // into the code lets server code tell the production deploy apart at run time.
+  // into the code lets server code tell the production deploy apart at run time: the analytics
+  // check in app/layout.tsx and the write guard in sanity/lib/writeClient.ts.
   // Next skips the entry when CONTEXT is unset, as in local runs.
   env: { CONTEXT: process.env.CONTEXT },
   // Allow the proxied remote host (office.monkeykode.com → localhost:3000)
@@ -43,6 +44,8 @@ const nextConfig: NextConfig = {
         loaders: ['@svgr/webpack'],
         as: '*.js',
       },
+      // The server reads the state outlines as JSON. The browser fetches them from public/ (D-61).
+      '*.geojson': { type: 'json' },
     },
   },
 };

@@ -17,6 +17,11 @@ type ProjectedImage = {
   alt?: string | null;
 } | null;
 
+/** A projected image with an optional caption, as News's and the case study's heroes use. */
+export type CaptionedImage =
+  | (NonNullable<ProjectedImage> & { caption?: string | null })
+  | null;
+
 type Props = Omit<
   SanityImageProps<'img'>,
   'id' | 'baseUrl' | 'hotspot' | 'crop' | 'preview' | 'alt'
